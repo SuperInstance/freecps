@@ -117,8 +117,8 @@ def test_lint_v2_L7_numbers_need_source():
     text = "The measured value was 0.1234 on the grid."
     f = [x for x in lint_text_v2(text) if x["rule"] == "L7"]
     assert len(f) == 1 and f[0]["match"] == "0.1234"
-    assert f[0]["desc"] == ("number to 4+ decimals without a source tag "
-                            "(exact / (E.. / [UNVERIFIED])")
+    assert f[0]["desc"] == ("figure quoted to 4+ significant digits without a "
+                            "source tag (exact / anchor / (E.. / [UNVERIFIED])")
     for tagged in ("The measured value was 0.1234 (E10).",
                    "The measured value was 0.1234 exact.",
                    "The measured value was 0.1234 (anchor of E1).",
@@ -252,3 +252,37 @@ if __name__ == "__main__":
             print(f"FAIL  {fn.__name__}: {e}")
     print(f"\n{len(fns) - failed}/{len(fns)} passed")
     sys.exit(1 if failed else 0)
+
+
+# ----------------------------------------------------------------------
+# L7: charter R4 — a figure quoted to 4+ significant digits
+# ----------------------------------------------------------------------
+def test_l7_flags_a_figure_with_four_significant_digits():
+    """12.34 carries four significant digits; it used to pass unflagged."""
+    findings = lint_text_v2("the mean is 12.34 with no source")
+    hits = [f for f in findings if f["rule"] == "L7"]
+    assert hits, findings
+    assert hits[0]["match"] == "12.34"
+
+
+def test_l7_flags_a_large_integer_part():
+    findings = lint_text_v2("the mean is 123.4 with no source")
+    assert any(f["rule"] == "L7" and f["match"] == "123.4"
+               for f in findings), findings
+
+
+def test_l7_accepts_a_source_tag_for_four_significant_digits():
+    for tag in ("exact", "anchor", "(E10", "[UNVERIFIED]"):
+        findings = lint_text_v2(f"the mean is 12.34 {tag}")
+        assert not [f for f in findings if f["rule"] == "L7"], (tag, findings)
+
+
+def test_l7_still_flags_three_decimal_places():
+    """The gate did not get weaker: three decimals still needs a tag."""
+    findings = lint_text_v2("the value 0.123 here")
+    assert any(f["rule"] == "L7" for f in findings), findings
+
+
+def test_l7_does_not_flag_three_significant_digits():
+    findings = lint_text_v2("the value 2.45 here")
+    assert not [f for f in findings if f["rule"] == "L7"], findings

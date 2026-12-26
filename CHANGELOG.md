@@ -81,6 +81,12 @@ licence and the CI the fleet expects.
 - L2 flagged overclaim words inside quotations, L5 let an unknown
   mnemonic citation through, and L3 matched claim ids as substrings
   (`dataX1` triggered the claim `X1`).
+- **L7 did not implement charter R4.** The charter asks for a source tag
+  on any figure quoted to 4+ significant digits; the rule caught every
+  number with 3+ decimal places and missed `12.34` and `123.4`, which
+  carry four significant digits. The rule now covers both, so it only
+  ever gets stricter, and the charter and the CONTRIBUTING state the
+  rule as it is actually enforced.
 
 ### Fixed — the command line
 - A missing `--file`, `--bib` or `--registry` produced a traceback
@@ -93,6 +99,13 @@ licence and the CI the fleet expects.
   one.
 - The `--citations` list was not stripped, so a known key was
   reported as unknown.
+
+### Documentation
+- Every Python snippet and every shell command in the README, the
+  CONTRIBUTING and the user guide was executed and every path checked:
+  eleven defects fixed, including a user-guide snippet that raised
+  NameError, guardrail examples pointing at a file that does not exist,
+  and a claims example that saved over the shipped registry.
 
 ### Added
 - `LICENSE` (MIT), `CONTRIBUTING.md`, and a `ruff.toml` with the

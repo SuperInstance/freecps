@@ -33,10 +33,11 @@ Text rules added on top of v1's L1/L2/L3/L5
 L6  every citation ``[Key]`` whose bibliography entry has
     verified=false must also have '[UNVERIFIED]' in the same
     paragraph (text between double newlines).
-L7  every number with 4+ significant decimals — regex
-    ``\d+\.\d{3,}`` — must be followed within 40 characters by one
-    of: 'exact', 'anchor', '(E' + digits, '[UNVERIFIED]'.  (Numbers
-    inside the tags themselves are naturally fine.)
+L7  every figure quoted to 4+ significant digits — and every number
+    with 3+ decimal places, the rule as previously implemented — must
+    be followed within 40 characters by one of: 'exact', 'anchor',
+    '(E' + digits, '[UNVERIFIED]'.  (Numbers inside the tags
+    themselves are naturally fine.)
 
 Citation keys
 -------------
@@ -86,8 +87,13 @@ KEY_MNEMONIC = re.compile(r"^[A-Za-z]{3,}$")
 CITE_ANY = re.compile(r"\[([A-Za-z][A-Za-z0-9]{2,})\]")
 
 # -- rule L7 (charter R4 automation) -----------------------------------
-#: numbers quoted to 4+ significant decimals
+#: numbers with three or more decimal places
 FOUR_PLUS_DECIMALS = re.compile(r"\d+\.\d{3,}")
+#: a decimal number, split into its integer and fractional parts
+DECIMAL_NUMBER = re.compile(r"(?<![\d.])(\d+)\.(\d+)(?![\d.])")
+#: how many significant digits a figure carries (charter R4 counts
+#: significant digits, so 12.34 has four and 0.123 has three)
+SIGNIFICANT_DIGITS = 4
 #: source tags that must follow such a number within 40 characters
 SOURCE_TAG = re.compile(r"exact|anchor|\(E[0-9]|\[UNVERIFIED\]",
                         re.IGNORECASE)
@@ -179,6 +185,33 @@ def _paragraph_spans(text: str) -> list[tuple[int, int]]:
     return spans
 
 
+def _significant_digits(int_part: str, frac_part: str) -> int:
+    """Significant digits of a decimal figure.
+
+    Leading zeros do not count and trailing zeros of the integer part
+    do not count either: 0.123 carries three significant digits and
+    12.34 carries four.
+    """
+    whole = int_part.lstrip("0").rstrip("0")
+    return len(whole) + len(frac_part.lstrip("0"))
+
+
+def _l7_numbers(text: str) -> list[tuple[int, int]]:
+    """The spans of every figure charter R4 covers.
+
+    A figure is covered when it has three or more decimal places (the
+    rule as implemented) or when it carries four or more significant
+    digits (the charter's own wording).
+    """
+    spans: set[tuple[int, int]] = set()
+    for mt in FOUR_PLUS_DECIMALS.finditer(text):
+        spans.add((mt.start(), mt.end()))
+    for mt in DECIMAL_NUMBER.finditer(text):
+        if _significant_digits(mt.group(1), mt.group(2)) >= SIGNIFICANT_DIGITS:
+            spans.add((mt.start(), mt.end()))
+    return sorted(spans)
+
+
 def lint_text_v2(text: str, bibliography: dict | None = None,
                  claims_registry=None,
                  known_citations: set[str] | None = None) -> list[dict]:
@@ -208,16 +241,19 @@ def lint_text_v2(text: str, bibliography: dict | None = None,
                                 "[UNVERIFIED] tag",
                         "match": mt.group(1),
                         "line": text[:start + mt.start()].count("\n") + 1})
-    # L7 (charter R4): numbers to 4+ decimals need a nearby source tag
-    for mt in FOUR_PLUS_DECIMALS.finditer(text):
-        window = text[mt.end():mt.end() + TAG_WINDOW]
+    # L7 (charter R4): a figure quoted to 4+ significant digits needs a
+    # nearby source tag. The rule as implemented also covers every
+    # number with three or more decimal places; the union is used, so
+    # the gate only ever gets stricter.
+    for start, end in _l7_numbers(text):
+        window = text[end:end + TAG_WINDOW]
         if not SOURCE_TAG.search(window):
             findings.append({
                 "rule": "L7",
-                "desc": "number to 4+ decimals without a source tag "
-                        "(exact / (E.. / [UNVERIFIED])",
-                "match": mt.group(0),
-                "line": text[:mt.start()].count("\n") + 1})
+                "desc": "figure quoted to 4+ significant digits without a "
+                        "source tag (exact / anchor / (E.. / [UNVERIFIED])",
+                "match": text[start:end],
+                "line": text[:start].count("\n") + 1})
     return findings
 
 

@@ -1,6 +1,6 @@
 """freecps.linter: charter guardrails for reports and claims.
 
-The research charter (see ``freecps/research/charter.md``) imposes
+The research charter (see ``research/charter.md``) imposes
 honesty rules on the program's outputs.  This linter checks text
 (markdown/LaTeX) and claim registries against the mechanical subset:
 

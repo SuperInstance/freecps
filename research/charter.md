@@ -23,8 +23,10 @@ well known that" are banned outside quotations. Say what was actually
 checked.
 
 **R4 — Numbers carry sources.** Any figure quoted to 4+ significant
-digits must carry its experiment id or the word `exact`.
-(Mechanized as linter rule L7 in guard v2: `freecps check`.)
+digits must carry its experiment id, the word `exact`, an `anchor`
+marker, or an `[UNVERIFIED]` tag, within 40 characters.
+(Mechanized as linter rule L7 in guard v2: `freecps check`, which also
+covers every number with three or more decimal places.)
 
 **R5 — Citations must resolve.** Reference keys must match the
 bibliography; unverifiable references are marked `[UNVERIFIED]` in the

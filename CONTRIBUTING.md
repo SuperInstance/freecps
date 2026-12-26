@@ -37,9 +37,10 @@ by `research/charter.md`. If your change touches any of that:
   machine / conditional / conjectured / open` — never jump from
   `conjectured` to `proved` without a written proof or a verification
   record, and never silently demote a settled claim.
-- Numbers with three or more decimal places (`\d+\.\d{3,}`) must carry
-  a source tag within 40 characters — `exact`, `anchor`, `(E10`, or
-  `[UNVERIFIED]`; linter rule L7 enforces this mechanically.
+- Every figure quoted to four or more significant digits (12.34 has four,
+  0.123 has three), and every number with three or more decimal places,
+  must carry a source tag within 40 characters — `exact`, `anchor`,
+  `(E10`, or `[UNVERIFIED]`; linter rule L7 enforces this mechanically.
 - Unverifiable references are marked `[UNVERIFIED]` — see the
   `FreeStam` entry in `freecps/research/state/bibliography.json` for the pattern.
 - Failed approaches stay recorded in the iteration appendix (R6);

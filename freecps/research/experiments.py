@@ -5,7 +5,7 @@ prints a short log.  They wrap the validated core numerics of
 ``freecps.freeprob`` / ``freecps.freepair``.  The finite-N Monte-Carlo
 route (E10) lives in ``freecps.simulate``; it and the control
 experiments are registered into the iteration engine's EXPERIMENTS
-registry lazily (see ``research/iterate.py::extend_registry``).
+registry lazily (see ``freecps/research/iterate.py::extend_registry``).
 """
 
 from __future__ import annotations
