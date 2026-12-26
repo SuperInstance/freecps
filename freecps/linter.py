@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import re
 
-from .research.claims import SETTLED
+from .research.claims import SETTLED, Claims
 
 PLACEHOLDER = re.compile(
     r"TODO|XXX|TBD|\[\?\]|\?\?|to be determined|placeholder",
@@ -56,14 +56,15 @@ def _claim_id_in(ctx: str, cid: str) -> bool:
     pat = r"(?<![A-Za-z0-9_])" + re.escape(cid) + r"(?![A-Za-z0-9_])"
     return re.search(pat, ctx) is not None
 
-RULES = {
+RULES: dict[str, tuple[str, re.Pattern[str]]] = {
     "L1": ("unresolved placeholder", PLACEHOLDER),
     "L2": ("overclaiming language", OVERCLAIM),
 }
 
 
 def lint_text(text: str, known_citations: set[str] | None = None,
-              claims_registry=None) -> list[dict]:
+              claims_registry: Claims | None = None
+              ) -> list[dict[str, str | int]]:
     """Lint a report text; returns a list of findings."""
     findings = []
     for code, (desc, rx) in RULES.items():
@@ -115,7 +116,7 @@ def lint_text(text: str, known_citations: set[str] | None = None,
     return findings
 
 
-def lint_claims(claims_registry) -> list[dict]:
+def lint_claims(claims_registry: Claims) -> list[dict[str, str | int]]:
     """Charter checks on the registry itself."""
     findings = []
     for c in claims_registry.claims:
@@ -134,7 +135,7 @@ def lint_claims(claims_registry) -> list[dict]:
     return findings
 
 
-def report_findings(findings: list[dict]) -> str:
+def report_findings(findings: list[dict[str, str | int]]) -> str:
     if not findings:
         return "PASS: no charter violations"
     lines = [f"FAIL: {len(findings)} finding(s)"]

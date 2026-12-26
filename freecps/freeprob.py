@@ -21,14 +21,20 @@ Known anchors reproduced by the self-test:
     S(MP(lambda)) = 1/(1+lambda z)
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 
 # ======================================================================
 # power-series machinery
 # ======================================================================
-def ser_mul(a, b, D):
+def ser_mul(a: NDArray[np.float64], b: NDArray[np.float64],
+            D: int) -> NDArray[np.float64]:
     out = np.zeros(D + 1)
     for i in range(min(len(a), D + 1)):
         hi = min(len(b), D + 1 - i)
@@ -38,7 +44,8 @@ def ser_mul(a, b, D):
     return out
 
 
-def ser_compose(a, b, D):
+def ser_compose(a: NDArray[np.float64], b: NDArray[np.float64],
+                D: int) -> NDArray[np.float64]:
     """a(b(z)) with b[0] = 0 (Horner)."""
     K = min(len(a) - 1, D)
     acc = np.zeros(D + 1)
@@ -49,7 +56,7 @@ def ser_compose(a, b, D):
     return acc
 
 
-def ser_revert(b, D):
+def ser_revert(b: NDArray[np.float64], D: int) -> NDArray[np.float64]:
     """Inverse of b (b[0]=0, b[1]!=0)."""
     if not np.all(np.isfinite(b)):
         raise ValueError("ser_revert: b must contain only finite coefficients")
@@ -66,7 +73,8 @@ def ser_revert(b, D):
     return chi
 
 
-def moments_from_cumulants(r, D):
+def moments_from_cumulants(r: Sequence[float] | NDArray[np.float64],
+                            D: int) -> NDArray[np.float64]:
     """M(z) = 1 + z M(z) R(z M(z)); r ORDER-indexed (r[n] = r_n)."""
     R = np.zeros(D + 1)
     for n in range(1, min(len(r), D + 2)):
@@ -89,7 +97,8 @@ def moments_from_cumulants(r, D):
     raise RuntimeError("moments_from_cumulants: fixed-point iteration did not converge")
 
 
-def cumulants_from_moments(m, D):
+def cumulants_from_moments(m: Sequence[float] | NDArray[np.float64],
+                            D: int) -> NDArray[np.float64]:
     """R from M: R(zM(z)) = (M-1)/(zM); revert w = zM(z). r ORDER-indexed."""
     src = np.asarray(m, dtype=float)
     if src.ndim != 1 or len(src) == 0:
@@ -119,7 +128,8 @@ def cumulants_from_moments(m, D):
     return r
 
 
-def A_functional_monos(m, D):
+def A_functional_monos(m: NDArray[np.float64],
+                       D: int) -> NDArray[np.float64]:
     """A_j = sum_{k=0}^{j-1} m_k m_{j-1-k} (A_0 = 0)."""
     A = np.zeros(D + 1)
     for j in range(1, D + 1):
@@ -130,13 +140,14 @@ def A_functional_monos(m, D):
 # ======================================================================
 # Phi* estimator for symmetric laws
 # ======================================================================
-def _shift_mul(a):
+def _shift_mul(a: NDArray[np.float64]) -> NDArray[np.float64]:
     out = np.zeros(len(a) + 1)
     out[1:] = a
     return out
 
 
-def _inner(p, q, ms, D):
+def _inner(p: NDArray[np.float64], q: NDArray[np.float64],
+           ms: NDArray[np.float64], D: int) -> float:
     s = 0.0
     for i in range(len(p)):
         if abs(p[i]) < 1e-300:
@@ -148,7 +159,9 @@ def _inner(p, q, ms, D):
     return s
 
 
-def chebyshev_phi_star(m, halfwidth, D, n_init=None):
+def chebyshev_phi_star(m: Sequence[float] | NDArray[np.float64],
+                       halfwidth: float, D: int,
+                       n_init: int | None = None) -> dict[str, Any]:
     """Phi* partial sums for a symmetric law with moments m (m[0]=1).
 
     Basis: Chebyshev polynomials T_n(x/halfwidth) (well conditioned on the
@@ -201,7 +214,9 @@ def chebyshev_phi_star(m, halfwidth, D, n_init=None):
                 D=D, n_ops=len(Q))
 
 
-def h_curve_from_phi(phi, xs):
+def h_curve_from_phi(phi: dict[str, Any],
+                     xs: Sequence[float] | NDArray[np.float64]
+                     ) -> NDArray[np.float64]:
     """Free score function h(x) = sum_n A(q_n) q_n(x)."""
     h = np.zeros_like(np.asarray(xs, dtype=float))
     for n, q in enumerate(phi['Q']):
@@ -215,7 +230,7 @@ def h_curve_from_phi(phi, xs):
 # ======================================================================
 # laws (symmetric ones with analytic support halfwidths)
 # ======================================================================
-def semicircle_cumulants(v, D):
+def semicircle_cumulants(v: float, D: int) -> NDArray[np.float64]:
     v = float(v)
     if not np.isfinite(v) or v < 0.0:
         raise ValueError("v must be finite and nonnegative")
@@ -225,11 +240,11 @@ def semicircle_cumulants(v, D):
     return r
 
 
-def two_point_halfwidth(a):
+def two_point_halfwidth(a: float) -> float:
     return abs(a)
 
 
-def two_point_moments(a, D):
+def two_point_moments(a: float, D: int) -> NDArray[np.float64]:
     m = np.zeros(D + 1)
     m[0] = 1.0
     for n in range(2, D + 1, 2):
@@ -237,7 +252,7 @@ def two_point_moments(a, D):
     return m
 
 
-def arcsine_centered_moments(c, D):
+def arcsine_centered_moments(c: float, D: int) -> NDArray[np.float64]:
     """arcsine on (-c, c): mu_{2n} = C(2n,n) (c^2/4)^n, odd = 0.
 
     (CENTRAL binomial — NOT Catalan; Catalan gives the semicircle.)
@@ -253,7 +268,7 @@ def arcsine_centered_moments(c, D):
     return m
 
 
-def law_semicircle_moments(v, D):
+def law_semicircle_moments(v: float, D: int) -> NDArray[np.float64]:
     v = float(v)
     if not np.isfinite(v) or v < 0.0:
         raise ValueError("v must be finite and nonnegative")
@@ -267,7 +282,7 @@ def law_semicircle_moments(v, D):
     return m
 
 
-def boxplus_cumulants(*rs):
+def boxplus_cumulants(*rs: NDArray[np.float64]) -> NDArray[np.float64]:
     D = max(len(r) for r in rs) - 1
     out = np.zeros(D + 1)
     for r in rs:
@@ -275,7 +290,8 @@ def boxplus_cumulants(*rs):
     return out
 
 
-def mp_cumulants(lam, D, alpha=1.0):
+def mp_cumulants(lam: float, D: int,
+                alpha: float = 1.0) -> NDArray[np.float64]:
     r = np.zeros(D + 1)
     for n in range(1, D + 1):
         r[n] = lam * alpha ** (n - 1)
@@ -285,7 +301,8 @@ def mp_cumulants(lam, D, alpha=1.0):
 # ======================================================================
 # S-transform machinery
 # ======================================================================
-def S_from_moments(m, D):
+def S_from_moments(m: Sequence[float] | NDArray[np.float64],
+                   D: int) -> NDArray[np.float64]:
     """S-transform of the law with moments m, up to coefficient D.
 
     The definition used here is S(z) = (1+z)/z * chi(z) with
@@ -313,7 +330,8 @@ def S_from_moments(m, D):
     return S
 
 
-def moments_from_S(S, D):
+def moments_from_S(S: Sequence[float] | NDArray[np.float64],
+                   D: int) -> NDArray[np.float64]:
     inv = np.zeros(D + 2)
     for k in range(D + 2):
         inv[k] = (-1.0) ** k
@@ -327,7 +345,9 @@ def moments_from_S(S, D):
     return m
 
 
-def boxtimes_S(S1, S2, D):
+def boxtimes_S(S1: Sequence[float] | NDArray[np.float64],
+               S2: Sequence[float] | NDArray[np.float64],
+               D: int) -> NDArray[np.float64]:
     """Multiplicative free convolution: S-transforms multiply as POWER SERIES
     (Cauchy product), not elementwise."""
     return ser_mul(np.asarray(S1, dtype=float), np.asarray(S2, dtype=float), D)
@@ -336,7 +356,7 @@ def boxtimes_S(S1, S2, D):
 # ======================================================================
 # Cauchy transforms & Biane subordination (for density curves only)
 # ======================================================================
-def _sqrt_zbranch(z, c):
+def _sqrt_zbranch(z: complex, c: float) -> complex:
     """sqrt(z^2 - c) with the branch ~ +z at infinity (correct Stieltjes
     boundary values from the upper half plane)."""
     z = complex(z)
@@ -346,31 +366,32 @@ def _sqrt_zbranch(z, c):
     return s
 
 
-def G_semicircle(v):
+def G_semicircle(v: float) -> Callable[[complex], complex]:
     v = float(v)
     if not np.isfinite(v) or v < 0.0:
         raise ValueError("v must be finite and nonnegative")
     if v == 0.0:
         return lambda z: 1.0 / complex(z)
 
-    def G(z):
+    def G(z: complex) -> complex:
         return (complex(z) - _sqrt_zbranch(z, 4.0 * v)) / (2.0 * v)
     return G
 
 
-def G_two_point(a):
-    def G(z):
+def G_two_point(a: float) -> Callable[[complex], complex]:
+    def G(z: complex) -> complex:
         return complex(z) / (complex(z) ** 2 - a * a)
     return G
 
 
-def biane_compose(G_mu, w):
+def biane_compose(G_mu: Callable[[complex], complex],
+                  w: float) -> Callable[[complex], complex]:
     """G of mu (boxplus) semicircle(w): G(z) = G_mu(z - w G(z))."""
     w = float(w)
     if not np.isfinite(w) or w < 0.0:
         raise ValueError("w must be finite and nonnegative")
 
-    def G(z):
+    def G(z: complex) -> complex:
         z = complex(z)
         g = G_mu(z)
         for _ in range(800):
@@ -387,7 +408,9 @@ def biane_compose(G_mu, w):
     return G
 
 
-def density_curve(G, xs, eps):
+def density_curve(G: Callable[[complex], complex],
+                  xs: NDArray[np.float64],
+                  eps: float) -> NDArray[np.float64]:
     eps = float(eps)
     if not np.isfinite(eps) or eps <= 0.0:
         raise ValueError("eps must be finite and positive")
