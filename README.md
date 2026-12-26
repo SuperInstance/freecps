@@ -31,7 +31,8 @@ the honesty rules, in one workbench:
   transitions, an open-problem catalog (the living matrix), and a
   seven-segment iteration report generator.
 - **Guardrails** — a charter linter (placeholders, overclaiming,
-  numbers-without-sources, unverified citations) and an aggregate CI
+  citation/status checks), guardrails v2 (bibliography, L6/L7
+  number-source and unverified-citation rules), and an aggregate CI
   gate, `freecps check`.
 
 ## Installation
@@ -111,7 +112,7 @@ charter (`research/charter.md`). What is machine-checked:
 
 | Anchor | Expected | Route |
 |---|---|---|
-| Φ\*(S(0.5)) | 2.000000000000 (exact, err 4e-16) | Chebyshev GS |
+| Φ\*(S(0.5)) | 2.000000000000 (exact, err 4.4e-16) | Chebyshev GS |
 | τ(xsxs) for free (X,S) | 0 (free Wick) | word recursion |
 | S-transform of mean-1 MP(0.5) | 1/(1+0.5z) exactly | series reversion |
 | Theorem B residuals (semicircle) | < 1e-12 | word identities |
@@ -131,9 +132,9 @@ Honest boundaries — known limits, stated rather than smoothed away:
   and labels every output accordingly; it is verified machinery for an
   unproven formula, not a proof.
 - `verified` in the claims registry means *two independent
-  computational routes agree* (exact series + Monte Carlo) — it is not a
-  formal proof. Machine-exact anchors are 1e-16-class; anything beyond
-  1e-9 is treated as a broken invariant, not noise.
+  computational routes agree* (e.g. exact series + Monte Carlo) — it is
+  not a formal proof. Machine-exact anchors are 1e-16-class; anything
+  beyond 1e-9 is treated as a broken invariant, not noise.
 - Numerical anomalies are recorded as open problems (charter S4),
   never smoothed away.
 

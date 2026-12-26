@@ -12,8 +12,10 @@ pip install -e ".[dev]"
 
 ## Before you push
 
-CI (`ci.yml`) runs three things on every push and pull request to
-`main`; run them locally first:
+CI (`ci.yml`) runs the test suite, `freecps selftest`, the aggregate
+gate and the quickstart tour on Python 3.10–3.13 for every push and
+pull request, alongside ruff and a package build. Run the three local
+checks first:
 
 ```bash
 python -m pytest -q            # the full test suite
@@ -35,9 +37,9 @@ by `research/charter.md`. If your change touches any of that:
   machine / conditional / conjectured / open` — never jump from
   `conjectured` to `proved` without a written proof or a verification
   record, and never silently demote a settled claim.
-- Numbers quoted to 4+ significant digits must carry a source tag
-  (experiment id or `exact`); linter rule L7 enforces this
-  mechanically.
+- Numbers with three or more decimal places (`\d+\.\d{3,}`) must carry
+  a source tag within 40 characters — `exact`, `anchor`, `(E10`, or
+  `[UNVERIFIED]`; linter rule L7 enforces this mechanically.
 - Unverifiable references are marked `[UNVERIFIED]` — see the
   `FreeStam` entry in `freecps/research/state/bibliography.json` for the pattern.
 - Failed approaches stay recorded in the iteration appendix (R6);
