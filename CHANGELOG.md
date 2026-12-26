@@ -78,6 +78,25 @@ averaged.
   the stubs' install message is truthful; the core dependencies are
   still only `numpy` and `matplotlib`.
 
+### Honest boundaries — the anomalies this release found
+- **The BLAS thread count moves the last digit.** The same seed with a
+  different `OPENBLAS_NUM_THREADS` gives Monte-Carlo moments that
+  differ by about one unit in the last place. Bit-identity holds for a
+  fixed BLAS build and thread count, not across them. (On a 24-core
+  box the default 24-thread OpenBLAS is pathological for these
+  ensembles: one `N = 512` trial took 59 s at 24 threads against
+  about 0.1 s at 4 threads. The timings quoted anywhere in this
+  release are at 4 threads.)
+- **The sign of zero.** The complex buffers are filled through
+  `out.real` / `out.imag` rather than `re + 1j*im`; the two differ
+  only when a Gaussian draw is exactly ±0.0. No exact zero was seen in
+  10^8 `standard_normal` draws, so the risk is around 1e-9 per run —
+  not zero.
+- **The `N^(-1/2)` rate is a heuristic, not a result.** The sweep's
+  fit is clean only at a substantial trial count, and it steepens past
+  `-1/2` as the noise is averaged out. The sweep reports its own
+  slope and its own `R^2` so a flat fit is visible.
+
 ### Fixed — the README on PyPI
 - The README's figure and licence links were relative paths, so they
   did not resolve on the PyPI project page. They are now absolute

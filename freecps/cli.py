@@ -336,11 +336,15 @@ def cmd_plot(args):
             a=args.a, w=args.w, N=args.N, trials=args.trials,
             seed=args.seed, kmax=args.kmax)
     if "consensus" in todo:
+        # The figure draws the budget ladder and the measured corridor;
+        # it does not need the finite-N Monte-Carlo route, and that
+        # route is the expensive one (its cost is dominated by the
+        # BLAS thread count).  It is skipped here on purpose.
         from .examples.consensus_loop import run_consensus_demo
         results["consensus"] = pl.plot_consensus_loop(
             os.path.join(outdir, "consensus_loop.png"),
-            run_consensus_demo(N=args.N, trials=args.trials,
-                               seed=args.seed, kmax=args.kmax, D=args.D))
+            run_consensus_demo(w=args.w, v0=args.v0, K=args.K,
+                               D=args.D, monte_carlo=False))
     for name, res in results.items():
         print(f"{name:9s} -> {res['path']}")
         for k, v in res.items():
@@ -655,6 +659,8 @@ def main(argv=None):
     s.add_argument("--v0", type=float, default=1.0)
     s.add_argument("--a", type=float, default=1.0)
     s.add_argument("--w", type=float, default=0.2)
+    s.add_argument("--K", type=int, default=3,
+                   help="number of agents in the consensus figure")
     s.add_argument("--N", type=int, default=512)
     s.add_argument("--trials", type=int, default=10)
     s.add_argument("--seed", type=int, default=0)
