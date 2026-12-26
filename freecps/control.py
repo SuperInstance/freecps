@@ -28,6 +28,11 @@ Charter discipline: every returned dict carries explicit claim-status
 strings ('verified', 'conditional', 'conjectured', 'proved') so that
 nothing is silently promoted.  All outputs are JSON-serializable plain
 Python (float / int / bool / str / list / dict).
+
+Since 1.2.0 the returned mappings are typed result records (see
+``freecps.results``): each is a dataclass that *is* a dict, so the
+1.1.0 access convention (``out["rows"][0]["w"]``) and the JSON
+serialization are unchanged, while attribute access is now available.
 """
 
 from __future__ import annotations
@@ -36,6 +41,13 @@ import math
 
 from . import freeprob as fp
 from .research.experiments import cascade_moments, phi_star_of_law
+from .results import (
+    ConsensusMarginsResult,
+    CorridorRow,
+    DissipationCorridorResult,
+    KSensorBudgetResult,
+    KSensorRow,
+)
 
 __all__ = ["consensus_margins", "dissipation_corridor", "k_sensor_budget"]
 
@@ -46,7 +58,7 @@ _CORRIDOR_TOL = 1e-6
 # ----------------------------------------------------------------------
 # helpers
 # ----------------------------------------------------------------------
-def _integer_at_least(value, name, minimum=1):
+def _integer_at_least(value, name: str, minimum: int = 1) -> int:
     """Return an exact integer at least ``minimum``, or raise ValueError."""
     try:
         result = int(value)
@@ -59,7 +71,7 @@ def _integer_at_least(value, name, minimum=1):
     return result
 
 
-def _phi_flow_two_point(a, w, D):
+def _phi_flow_two_point(a: float, w: float, D: int) -> float:
     """Phi* of (two-point ±a) ⊞ S(w) via the E1 recipe.
 
     Same pipeline as ``phi_star_of_law('two_point_soft', ...)`` — which
@@ -80,25 +92,27 @@ def _phi_flow_two_point(a, w, D):
     return float(partial[-8] if len(partial) > 8 else partial[-1])
 
 
-def _corridor_row(v0, w, phi_flow):
+def _corridor_row(v0: float, w: float, phi_flow: float) -> CorridorRow:
     """One row of the dissipation corridor table."""
     floor = 1.0 / (v0 + w)        # free Cramer-Rao: Phi* >= 1/Var
     ceiling = 1.0 / w              # Blachman / free Stam: Phi* <= 1/w
-    return {
-        "w": w,
-        "phi_flow": phi_flow,
-        "cr_floor": floor,
-        "blachman_ceiling": ceiling,
-        "w_delta": 2.0 - w * phi_flow,   # E7: w*Delta -> 1
-        "in_corridor": bool(floor - _CORRIDOR_TOL <= phi_flow
-                            <= ceiling + _CORRIDOR_TOL),
-    }
+    return CorridorRow(
+        w=w,
+        phi_flow=phi_flow,
+        cr_floor=floor,
+        blachman_ceiling=ceiling,
+        w_delta=2.0 - w * phi_flow,   # E7: w*Delta -> 1
+        in_corridor=bool(floor - _CORRIDOR_TOL <= phi_flow
+                         <= ceiling + _CORRIDOR_TOL),
+    )
 
 
 # ----------------------------------------------------------------------
 # experiment 1: the dissipation corridor
 # ----------------------------------------------------------------------
-def dissipation_corridor(v0=1.0, w_grid=None, D=32):
+def dissipation_corridor(v0: float = 1.0,
+                         w_grid: list[float] | None = None,
+                         D: int = 32) -> DissipationCorridorResult:
     """Dissipation corridor for the observation-channel flow.
 
     The loop's observation channel spends budget w: the base law X_0
@@ -126,7 +140,7 @@ def dissipation_corridor(v0=1.0, w_grid=None, D=32):
     if any(not math.isfinite(w) or w <= 0.0 for w in ws):
         raise ValueError("every w in w_grid must be finite and positive")
 
-    rows = []
+    rows: list[CorridorRow] = []
     if v0 == 1.0:
         # validated path: base law two-point ±1 (hardcoded in the library)
         for w in ws:
@@ -139,21 +153,23 @@ def dissipation_corridor(v0=1.0, w_grid=None, D=32):
             rows.append(_corridor_row(v0, w, _phi_flow_two_point(a, w, D)))
 
     w_delta_limit = max(rows, key=lambda r: r["w"])["w_delta"]
-    return {
-        "v0": v0,
-        "rows": rows,
-        "w_delta_limit": float(w_delta_limit),
-        "statuses": {
+    return DissipationCorridorResult(
+        v0=v0,
+        rows=rows,
+        w_delta_limit=float(w_delta_limit),
+        statuses={
             "phi_values": "verified (E1/E7)",
             "corridor": "conditional (Blachman ceiling, claim A6)",
         },
-    }
+    )
 
 
 # ----------------------------------------------------------------------
 # experiment 2: random-gain consensus margins
 # ----------------------------------------------------------------------
-def consensus_margins(stages=None, threshold=3.0, D=24):
+def consensus_margins(stages: list[tuple[str, float]] | None = None,
+                       threshold: float = 3.0,
+                       D: int = 24) -> ConsensusMarginsResult:
     """Cantelli gain-crossing margin for a random-gain consensus loop.
 
     The loop gain of the cascade is the product law with S-transform
@@ -183,26 +199,29 @@ def consensus_margins(stages=None, threshold=3.0, D=24):
     mean = float(m[1])
     var = m[2] - mean * mean
     cantelli = (var / (var + (threshold - mean) ** 2)
-               if threshold > mean else 1.0)
+                if threshold > mean else 1.0)
 
-    return {
-        "stages": [list(stage) for stage in stages],
-        "mean": mean,
-        "variance": float(var),
-        "threshold": threshold,
-        "cantelli_p_ge_threshold": float(cantelli),
-        "moments_1_to_4": [float(x) for x in m[1:5]],
-        "statuses": {
+    return ConsensusMarginsResult(
+        stages=[list(stage) for stage in stages],
+        mean=mean,
+        variance=float(var),
+        threshold=threshold,
+        cantelli_p_ge_threshold=float(cantelli),
+        moments_1_to_4=[float(x) for x in m[1:5]],
+        statuses={
             "moment_prediction": "verified (E3/E8)",
             "cantelli": "proved (classical)",
         },
-    }
+    )
 
 
 # ----------------------------------------------------------------------
 # experiment 3: k-sensor coordination budget (S1 conjecture explorer)
 # ----------------------------------------------------------------------
-def k_sensor_budget(k=2, w=None, w_grid=None, D=24):
+def k_sensor_budget(k: int = 2,
+                    w: float | None = None,
+                    w_grid: list[float] | None = None,
+                    D: int = 24) -> KSensorBudgetResult:
     """Coordination-budget explorer for catalog problem S1.  CONJECTURE.
 
     Base observation channel budget per sensor: 2/w (Theorem B, proved
@@ -233,31 +252,31 @@ def k_sensor_budget(k=2, w=None, w_grid=None, D=24):
     row_status = ("proved (Thm B) for k=1" if k == 1 else
                   "conjectured (catalog S1, k-tuple formula unproven for k>=2)")
 
-    rows = []
+    rows: list[KSensorRow] = []
     for wv in grid:
         budget = k * 2.0 / wv
-        rows.append({
-            "k": k,
-            "w": wv,
-            "phi_star_X": phi_star_x,
-            "conjectured_phi_tuple": phi_star_x + budget,
-            "budget": budget,
-            "candidate_floor": k / (2.0 * wv),
-            "status": row_status,
-        })
+        rows.append(KSensorRow(
+            k=k,
+            w=wv,
+            phi_star_X=phi_star_x,
+            conjectured_phi_tuple=phi_star_x + budget,
+            budget=budget,
+            candidate_floor=k / (2.0 * wv),
+            status=row_status,
+        ))
 
-    return {
-        "k": k,
-        "rows": rows,
-        "statuses": {
+    return KSensorBudgetResult(
+        k=k,
+        rows=rows,
+        statuses={
             "tuple_formula": "conjectured (catalog S1)",
             "budget": "conjectured (follows from tuple formula)",
             "theorem_B_k1": "proved (Thm B, Iteration 2)",
         },
-        "target": "S1",
-        "note": ("CONJECTURE explorer (catalog problem S1): the k-tuple "
-                 "formula Phi*(X; Y_1..Y_k) = Phi*(X) + k*(2/w) is proved "
-                 "only for k = 1 (Theorem B); for k >= 2 it is unproven, "
-                 "so every 'conjectured_phi_tuple' below is a conjecture, "
-                 "not a verified prediction."),
-    }
+        target="S1",
+        note=("CONJECTURE explorer (catalog problem S1): the k-tuple "
+              "formula Phi*(X; Y_1..Y_k) = Phi*(X) + k*(2/w) is proved "
+              "only for k = 1 (Theorem B); for k >= 2 it is unproven, "
+              "so every 'conjectured_phi_tuple' below is a conjecture, "
+              "not a verified prediction."),
+    )

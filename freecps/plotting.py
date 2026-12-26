@@ -14,6 +14,12 @@ Four flagship figures of the program, one function per figure:
 4. ``plot_theory_vs_simulation`` — exact free-probability series
    moments of two-point(a) boxplus S(w) versus seeded Monte-Carlo
    spectral moments at finite N (E10 cross-validation).
+5. ``plot_consensus_loop`` — the K-agent consensus loop (the worked
+   example of ``freecps.examples.consensus_loop``): the budget
+   algebra on the left (the proved per-agent Theorem-B budget against
+   the CONJECTURED k-tuple budget and floor) and the measured
+   corridor of the fused law on the right.  It draws the example's own
+   result, so the figure can never disagree with the printed numbers.
 
 Conventions (project style, mandatory for every figure here):
 * figures are created with ``constrained_layout=True``; tight_layout /
@@ -57,6 +63,7 @@ from .research.experiments import gap_table, phi_star_of_law
 from .simulate import boxplus_moments_mc
 
 __all__ = [
+    "plot_consensus_loop",
     "plot_dissipation_corridor",
     "plot_gap_curve",
     "plot_phi_convergence",
@@ -408,3 +415,93 @@ def plot_theory_vs_simulation(path, a=1.0, w=0.2, N=512, trials=10,
 
     out_path = _save_png(fig, path)
     return {"path": out_path, "max_rel_err": float(out["max_rel_err"])}
+
+
+# ----------------------------------------------------------------------
+# 5. the consensus loop
+# ----------------------------------------------------------------------
+def plot_consensus_loop(path, demo):
+    """The K-agent consensus loop: budget algebra and measured corridor.
+
+    ``demo`` is the result of ``freecps.examples.consensus_loop
+    .run_consensus_demo``.  The figure draws exactly that result and
+    computes nothing of its own, so the picture can never disagree
+    with the numbers the example printed.
+
+    Left panel -- the budget algebra (the pair level): the per-agent
+    Theorem-B budget ``2/w`` (proved), the CONJECTURED k-tuple budget
+    ``Phi*(X) + k*(2/w)`` and the CONJECTURED candidate floor
+    ``k/(2w)``.  The conjectured curves are drawn dotted and named as
+    conjectures in the legend; the ``k = 1`` point of the k-tuple
+    curve is the proved Theorem-B case and is drawn as a filled
+    marker.
+
+    Right panel -- the law level: the measured ``Phi*`` of the fused
+    law ``X_0 boxplus S(k*w)`` against its free Cramer-Rao floor and
+    its Blachman ceiling (the latter conditional on claim A6), on a
+    log y axis.
+
+    Deterministic: the figure draws measured numbers only.
+
+    Returns
+    -------
+    dict with keys 'path', 'fused_phi_star' (the Phi* of the law seen
+    by the K-agent fusion) and 'conjectured_tuple_budget' (the
+    conjectured k-tuple budget at K agents).
+    """
+    ladder = list(demo["ladder"])
+    if not ladder:
+        raise ValueError("demo result carries no ladder to draw")
+    ks = [int(e["K"]) for e in ladder]
+    per_agent = [float(e["per_agent_budget"]) for e in ladder]
+    tuple_budget = [float(e["conjectured_tuple_budget"]) for e in ladder]
+    cand_floor = [float(e["conjectured_candidate_floor"]) for e in ladder]
+    fused_phi = [float(e["phi_star"]) for e in ladder]
+    cr_floor = [float(e["cr_floor"]) for e in ladder]
+    blachman = [float(e["blachman_ceiling"]) for e in ladder]
+
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9.5, 9.4),
+                                    constrained_layout=True)
+
+    # -- left: the budget algebra
+    ax1.plot(ks, tuple_budget, "o:", color="tab:red", ms=4, lw=1.4,
+             label="CONJECTURED k-tuple budget Φ*(X) + k·(2/w) "
+                   "(unproven for k ≥ 2)")
+    ax1.plot(ks, cand_floor, "s-.", color="tab:purple", ms=4, lw=1.2,
+             label="CONJECTURED candidate floor k/(2w) "
+                   "(unproven for k ≥ 2)")
+    ax1.plot(ks, per_agent, "--", color="tab:blue", lw=1.4,
+             label="per-agent Theorem-B budget 2/w (proved)")
+    ax1.plot([ks[0]], [tuple_budget[0]], "o", color="tab:red", ms=8,
+             markerfacecolor="tab:red",
+             label="k = 1: proved (Theorem B)")
+    ax1.set_xticks(ks)
+    ax1.set_xlabel("number of agents k")
+    ax1.set_ylabel("Fisher information (Φ* units)")
+    ax1.set_title("Budget algebra (pair level)", fontsize=11)
+    ax1.grid(alpha=0.3)
+    _legend_outside(ax1, frameon=False)
+
+    # -- right: the measured corridor of the fused law
+    ax2.plot(ks, fused_phi, "o-", color="tab:green", ms=5, lw=1.6,
+             label="measured Φ* of the fused law X₀ ⊞ S(k·w)")
+    ax2.plot(ks, cr_floor, "--", color="black", lw=1.3,
+             label="free Cramer-Rao floor 1/(v₀ + k·w) (proved)")
+    ax2.plot(ks, blachman, ":", color="tab:orange", lw=1.6,
+             label="Blachman ceiling 1/(k·w) (conditional on A6)")
+    ax2.set_yscale("log")
+    ax2.set_xticks(ks)
+    ax2.set_xlabel("number of agents k")
+    ax2.set_ylabel("Fisher information (Φ* units)")
+    ax2.set_title("Measured corridor of the fused law (law level)",
+                  fontsize=11)
+    ax2.grid(alpha=0.3)
+    _legend_outside(ax2, frameon=False)
+
+    w = demo.get("w", float("nan"))
+    fig.suptitle(f"K-agent consensus loop: per-agent budget w = {w:g} "
+                 f"— conjectured k-tuple budget vs the measured fused law")
+    out_path = _save_png(fig, path)
+    return {"path": out_path,
+            "fused_phi_star": float(fused_phi[-1]),
+            "conjectured_tuple_budget": float(tuple_budget[-1])}

@@ -15,11 +15,23 @@ freecps.simulate   -- finite-N Monte-Carlo cross-validation layer
 freecps.control    -- control-theory experiments layer
 freecps.plotting   -- flagship figures (matplotlib)
 freecps.research   -- research state: claims, catalog, iterations
+freecps.results    -- typed result records (a dataclass that is a dict)
+freecps.examples   -- worked examples (the K-agent consensus loop)
 freecps.linter     -- charter guardrails for reports and code
 freecps.guard      -- guardrails v2: bibliography, CI gate
 freecps.cli        -- command-line interface
 """
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
-__all__ = ["cli", "freepair", "freeprob", "linter", "research"]
+__all__ = [
+           "cli",
+           "control",
+           "examples",
+           "freepair",
+           "freeprob",
+           "linter",
+           "research",
+           "results",
+           "simulate",
+]

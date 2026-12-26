@@ -1,11 +1,11 @@
-# freecps User Guide (v1.1.0)
+# freecps User Guide (v1.2.0)
 
 ## 1. What this is
 
 `freecps` is a research workbench for the program *Dynamical Algebra ×
 Free Fisher Information × Cyber-Physical Control Loops*. It packages
 the validated numerics behind the program's research reports into a
-usable application with five layers:
+usable application with six layers:
 
 1. **Numerical layer** (`freecps.freeprob`, `freecps.freepair`) —
    free-probability computations, exact up to series truncation.
@@ -16,11 +16,15 @@ usable application with five layers:
 4. **Research-engine layer** (`freecps.research`) — claims registry,
    open-problem catalog, experiments, seven-segment iteration reports.
 5. **Guardrail layer** (`freecps.linter`, `freecps.guard`) — charter
-   rules L1–L7/B1–B3/C1–C3, bibliography checking, and the aggregate
-   CI gate.
+   rules L1–L7/B1–B3/C1–C3/S1–S8, bibliography checking, the
+   research-state schema, and the aggregate CI gate.
+6. **Result layer** (`freecps.results`) — every public function
+   returns a typed record that is also a dict, so the mapping
+   convention of 1.1.0 keeps working unchanged.
 
-The visualization layer (`freecps.plotting`) renders the four
-flagship figures.
+The visualization layer (`freecps.plotting`) renders the flagship
+figures, and the examples layer (`freecps.examples`) holds the
+worked examples (§5).
 
 ## 2. The numerical layer
 
@@ -48,6 +52,30 @@ Key functions: `semicircle_cumulants`, `two_point_moments`,
 non-existence diagnostic for conjugate variables), `S_from_moments`,
 `moments_from_S`, `boxtimes_S` (free multiplicative convolution),
 `mp_cumulants` (mean-λ convention — see §3), `h_curve_from_phi`.
+
+### Typed results (`freecps.results`)
+
+Every public function returns a **result**: a dataclass that *is* a
+dict. The 1.1.0 calling convention is untouched, and attribute access
+is now available and type-checked.
+
+```python
+from freecps.research.experiments import phi_star_of_law
+
+out = phi_star_of_law("semicircle", 0.5, 24)
+out["phi_star"]       # dict access — unchanged
+out.phi_star          # attribute access — new
+out == {"law": ...}   # dict equality — unchanged
+```
+
+The dict payload is exactly the declared fields, so `json.dumps` of a
+result gives the same document the 1.1.0 dict gave. A field whose
+value is `None` is absent from the payload only where the 1.1.0
+payload was absent (the `exact`/`error` pair of a law with no closed
+form); everywhere else `null` is written, exactly as before.
+
+The package ships a PEP 561 `py.typed` marker, so a type checker
+reads the annotations of the public functions.
 
 ### Pairs and channels (`freepair`)
 
@@ -104,7 +132,49 @@ Every output carries explicit claim-status strings — for example
 `'conjectured (catalog S1)'`, `'proved (classical)'` — nothing is
 silently promoted.
 
-## 5. The research engine
+## 5. The worked example (the K-agent consensus loop)
+
+```bash
+freecps demo --example consensus            # run it
+freecps demo --example consensus --json     # machine-readable
+python -m freecps.examples.consensus_loop   # the same, as a script
+```
+
+The example models a plant state observed by `K` agents, each with a
+private observation channel of budget `w`. It measures four things and
+reports the claim status of each:
+
+| Quantity | What it is | Status |
+|---|---|---|
+| per-agent budget `2/w` | the Theorem-B channel budget | proved (Theorem B) |
+| `Φ*(X₀ ⊞ S(w))`, `Δ(w) ≥ 1/w` | what the observed law actually carries | verified (E7) |
+| `S(w) ⊞ … ⊞ S(w) = S(K·w)` | the pooling identity of the free heat flow | verified (two routes) |
+| `Φ*(X) + K·(2/w)` | the k-tuple budget | conjectured for `K ≥ 2` (catalog S1) |
+
+The pooling identity is checked twice, through different arithmetic:
+the cumulant route (free cumulants add) and the moment route (the
+variance of the fused law). Each route reports its own error; neither
+is averaged with the other.
+
+Three independent routes are reported side by side — the moment route
+(Chebyshev–Gram–Schmidt on cumulants), the word-basis route (the
+Theorem-B identities on every word of degree up to `max_deg`) and the
+finite-N Monte-Carlo route — and the example prints the largest
+disagreement between the routes that predict the same quantity rather
+than a blended number.
+
+Two base laws appear in the example and they are not interchangeable:
+the *plant law* (two-point, atomic, no conjugate variable) is the
+law-level object of the decentralization gap, and the *softened state*
+(two-point ⊞ S) is the one that admits a conjugate variable, so it is
+the state the pair-level Theorem-B budget and the k-tuple conjecture
+refer to.
+
+The figure (`figures/consensus_loop.png`) draws the example's own
+result: the budget algebra with the conjectured curves labelled as
+conjectures, and the measured corridor of the fused law.
+
+## 6. The research engine
 
 ### Claims registry
 
@@ -147,10 +217,10 @@ are registered lazily to keep imports acyclic. Claim updates are made
 by the researcher through the registry — the engine never auto-promotes
 a status.
 
-## 6. Guardrails
+## 7. Guardrails
 
 ```bash
-freecps check                           # CI gate: 7 checks
+freecps check                           # CI gate: 8 checks
 freecps check --file CHANGELOG.md --bib freecps/research/state/bibliography.json
 freecps lint --file CHANGELOG.md --citations Voi98,Bia97
 freecps lint --claims freecps/research/state/claims.json
@@ -160,7 +230,9 @@ Mechanical rules: L1 placeholders · L2 overclaiming · L3
 proved-without-registration · L4/L7 numbers-need-sources (L7 in guard
 v2) · L5 unknown citations · L6 unverified citation without an
 `[UNVERIFIED]` tag · B1–B3 bibliography consistency · C1–C3 registry
-consistency. Exit code 1 on any finding — CI-ready. Note: `check
+consistency · S1–S8 research-state schema (the shape of the shipped
+claims registry, catalog and bibliography). Exit code 1 on any
+finding — CI-ready. Note: `check
 --file` does NOT apply the code-block/table masking the built-in
 reports check uses, so self-documenting files may flag extra L1/L2
 findings there.
@@ -170,7 +242,7 @@ dependency (the free Stam/Blachman ceiling) as an explicit
 `[UNVERIFIED]` entry (`FreeStam`), matching the conditional status of
 claims A6/B4 — the honesty discipline applies to the tool itself.
 
-## 7. Figures
+## 8. Figures
 
 ```bash
 freecps plot --figure all --out figures
@@ -179,19 +251,23 @@ freecps plot --figure all --out figures
 `phi` (existence diagnostic: convergence vs divergence of Φ* partial
 sums), `gap` (Δ(w) with the 1/w floor and the w·Δ → 1 limit),
 `corridor` (the shaded dissipation corridor), `sim` (theory-vs-MC
-bars). PNG at 150 dpi.
+bars), `consensus` (the budget algebra and the measured corridor of
+the consensus example). PNG at 150 dpi.
 
-## 8. Verification policy
+## 9. Verification policy
 
 - Run `freecps check` and the test suite after any change; all the
   tests must pass (`pytest tests/` or each file standalone).
+- Run `freecps demo --example consensus` after any change to the
+  numerics: it is the end-to-end exercise of the whole workbench, and
+  it fails loudly if a route disagrees with another.
 - The anchors are machine-exact (1e-16-class); regressions beyond
   1e-9 indicate a broken invariant, not numerical noise.
 - Mapping to the program's experiment series: E1 ↔ `phi_star_of_law`,
   E7 ↔ `gap_table`, E6/E9 ↔ `verify_observation_theorem`,
   E3/E8 ↔ `cascade_moments`, E10 ↔ `freecps.simulate`.
 
-## 9. Extending
+## 10. Extending
 
 Add an experiment by defining it and registering it in the
 `EXPERIMENTS` registry (in `freecps/research/experiments.py`):

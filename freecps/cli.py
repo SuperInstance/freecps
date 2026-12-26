@@ -12,6 +12,7 @@ Commands
   ksensors  -- k-sensor coordination budget (S1 CONJECTURE explorer)
   iterate   -- run a full research iteration and write the report
   plot      -- render the flagship figures (PNG)
+  demo      -- run a worked example (the K-agent consensus loop)
   check     -- aggregate guardrail check (CI gate)
   lint      -- charter-lint a markdown/LaTeX report or a claims JSON
   selftest  -- anchor checks on the core numerics
@@ -98,6 +99,14 @@ def cmd_gap(args):
     for w in args.w or []:
         _require_positive("w", w)
     rows = gap_table([float(x) for x in (args.w or [])] or None, args.D)
+    ok = all(r["bound_ok"] for r in rows)
+    if args.json:
+        print(json.dumps({"command": "gap",
+                          "rows": [dict(r) for r in rows],
+                          "ok": bool(ok),
+                          "bound": "Delta >= 1/w"},
+                         indent=2, default=str))
+        return 0 if ok else 1
     print(f"{'w':>6} {'Phi*(flow)':>12} {'Delta':>10} {'1/w':>8} "
           f"{'w*Delta':>8} bound")
     for r in rows:
@@ -117,10 +126,17 @@ def cmd_theoremb(args):
     _require_positive("hdeg", args.hdeg)
     out = verify_observation_theorem(args.w, args.maxdeg, args.D,
                                      args.hdeg)
-    for k, v in out.items():
-        print(f"{k}: {v}")
     res = max(out["resX"], out["resY"])
     ok = res < 1e-8
+    if args.json:
+        payload = dict(out)
+        payload["command"] = "theoremb"
+        payload["max_residual"] = float(res)
+        payload["ok"] = bool(ok)
+        print(json.dumps(payload, indent=2, default=str))
+        return 0 if ok else 1
+    for k, v in out.items():
+        print(f"{k}: {v}")
     print(f"\nmax identity residual = {res:.2e} -> "
           f"{'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
@@ -165,13 +181,19 @@ def cmd_simulate(args):
         out = boxplus_moments_mc(args.a, args.w, args.N, args.trials,
                                  args.seed, args.kmax)
         name = f"two_point({args.a}) boxplus S({args.w})"
+    ok = out["max_rel_err"] < 0.03
+    if args.json:
+        payload = dict(out)
+        payload["command"] = "simulate"
+        payload["ok"] = bool(ok)
+        print(json.dumps(payload, indent=2, default=str))
+        return 0 if ok else 1
     print(f"{name}  |  N={args.N}, trials={args.trials}, "
           f"seed={args.seed}")
     print(f"{'k':>2} {'theory':>14} {'monte carlo':>14} {'rel err':>10}")
     for k, (t, x, e) in enumerate(zip(out["theory"], out["mc"],
                                       out["rel_err"], strict=True), start=1):
         print(f"{k:2d} {t:14.6f} {x:14.6f} {e:10.6f}")
-    ok = out["max_rel_err"] < 0.03
     print(f"\nmax rel err = {out['max_rel_err']:.6f}  (target < 0.03)"
           f"  -> {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
@@ -223,6 +245,13 @@ def cmd_ksensors(args):
     for w in args.wgrid or []:
         _require_positive("w", w)
     out = k_sensor_budget(args.k, args.w, args.wgrid or None, args.D)
+    if args.json:
+        payload = dict(out)
+        payload["command"] = "ksensors"
+        payload["rows"] = [dict(r) for r in out["rows"]]
+        payload["ok"] = True
+        print(json.dumps(payload, indent=2, default=str))
+        return 0
     print("=" * 64)
     print(f"CONJECTURE EXPLORER -- catalog problem {out['target']}")
     print("=" * 64)
@@ -269,6 +298,12 @@ def cmd_plot(args):
             os.path.join(outdir, "theory_vs_simulation.png"),
             a=args.a, w=args.w, N=args.N, trials=args.trials,
             seed=args.seed, kmax=args.kmax)
+    if "consensus" in todo:
+        from .examples.consensus_loop import run_consensus_demo
+        results["consensus"] = pl.plot_consensus_loop(
+            os.path.join(outdir, "consensus_loop.png"),
+            run_consensus_demo(N=args.N, trials=args.trials,
+                               seed=args.seed, kmax=args.kmax, D=args.D))
     for name, res in results.items():
         print(f"{name:9s} -> {res['path']}")
         for k, v in res.items():
@@ -292,10 +327,21 @@ def cmd_check(args):
         findings += lint_text_v2(text, bibliography=bib,
                                  claims_registry=reg)
     if findings or args.file or args.bib:
-        print(report_findings(findings))
+        if not args.json:
+            print(report_findings(findings))
         if findings:
+            if args.json:
+                print(json.dumps({"command": "check", "ok": False,
+                                  "findings": findings}, indent=2,
+                                 default=str))
             return 1
     agg = aggregate_check()
+    if args.json:
+        payload = dict(agg)
+        payload["command"] = "check"
+        payload["findings"] = findings
+        print(json.dumps(payload, indent=2, default=str))
+        return 0 if agg["ok"] else 1
     for c in agg["checks"]:
         print(f"[{'PASS' if c['ok'] else 'FAIL'}] {c['name']}: "
               f"{c['detail']}")
@@ -327,21 +373,27 @@ def cmd_lint(args):
     return 1 if findings else 0
 
 
-def cmd_selftest(_args):
+def cmd_selftest(args):
+    """The three machine-exact anchors (also available as JSON)."""
     ok = True
+    anchors = []
     # anchor 1: Phi*(semicircle(v)) = 1/v exactly at every order
     r = fp.semicircle_cumulants(0.5, 50)
     m = fp.moments_from_cumulants(r, 50)
     ph = fp.chebyshev_phi_star(m, 2 * 0.5 ** 0.5, 24)
     e1 = abs(ph["partial"][-1] - 2.0)
-    print(f"anchor 1  Phi*(S(0.5)) = {ph['partial'][-1]:.12f} "
-          f"(expect 2)        err {e1:.1e}")
+    anchors.append({"name": "Phi*(S(0.5)) = 2 exactly",
+                    "value": float(ph["partial"][-1]), "expected": 2.0,
+                    "error": float(e1), "tolerance": 1e-9,
+                    "ok": bool(e1 < 1e-9)})
     ok &= e1 < 1e-9
     # anchor 2: word machinery free Wick
     rX = {2: 0.5}
     t = fpp.tau_word(tuple("xsxs"), rX)
-    print(f"anchor 2  tau(xsxs) = {t:.12f} (expect 0)              "
-          f"err {abs(t):.1e}")
+    anchors.append({"name": "tau(xsxs) = 0 (free Wick)",
+                    "value": float(t), "expected": 0.0,
+                    "error": float(abs(t)), "tolerance": 1e-12,
+                    "ok": bool(abs(t) < 1e-12)})
     ok &= abs(t) < 1e-12
     # anchor 3: S-transform of mean-1 MP: S(z) = 1/(1+lam*z)
     lam = 0.5
@@ -351,9 +403,22 @@ def cmd_selftest(_args):
     m = fp.moments_from_cumulants(r, 30)
     S = fp.S_from_moments(m, 28)
     e3 = abs(S[0] - 1.0) + abs(S[1] - (-lam))
+    anchors.append({"name": "S_MP(0) = 1 and S_MP'(0) = -lambda",
+                    "value": [float(S[0]), float(S[1])],
+                    "expected": [1.0, -lam],
+                    "error": float(e3), "tolerance": 1e-9,
+                    "ok": bool(e3 < 1e-9)})
+    ok &= e3 < 1e-9
+    if getattr(args, "json", False):
+        print(json.dumps({"command": "selftest", "ok": bool(ok),
+                          "anchors": anchors}, indent=2, default=str))
+        return 0 if ok else 1
+    print(f"anchor 1  Phi*(S(0.5)) = {ph['partial'][-1]:.12f} "
+          f"(expect 2)        err {e1:.1e}")
+    print(f"anchor 2  tau(xsxs) = {t:.12f} (expect 0)              "
+          f"err {abs(t):.1e}")
     print(f"anchor 3  S_MP: S0={S[0]:.9f} (expect 1), S1={S[1]:.9f} "
           f"(expect {-lam})  err {e3:.1e}")
-    ok &= e3 < 1e-9
     print("\nSELFTEST:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -403,6 +468,47 @@ def cmd_catalog(args):
     return 0
 
 
+def cmd_demo(args):
+    """Run a worked example of the workbench.
+
+    The example is importable (``freecps.examples.consensus_loop``) and
+    runnable as a script; the CLI is the convenient front door.  The
+    example's own claim status travels with every number it prints.
+    """
+    from .examples import consensus_loop
+    if args.example != consensus_loop.EXAMPLE_NAME:
+        raise ValueError(f"unknown example {args.example!r}; "
+                         f"expected {consensus_loop.EXAMPLE_NAME!r}")
+    _require_positive("w", args.w)
+    _require_positive("v0", args.v0)
+    _require_positive("D", args.D)
+    _require_positive("N", args.N)
+    _require_positive("trials", args.trials)
+    _require_positive("kmax", args.kmax)
+    if args.K < 1:
+        raise ValueError("K must be at least 1")
+    result = consensus_loop.run_consensus_demo(
+        K=args.K, w=args.w, v0=args.v0, D=args.D, max_deg=args.maxdeg,
+        h_deg=args.hdeg, monte_carlo=not args.no_monte_carlo,
+        N=args.N, trials=args.trials, seed=args.seed, kmax=args.kmax)
+    figure = None
+    if not args.no_figure:
+        from .plotting import plot_consensus_loop
+        os.makedirs(args.out, exist_ok=True)
+        figure = plot_consensus_loop(
+            os.path.join(args.out, "consensus_loop.png"), result)
+    if args.json:
+        payload = dict(result)
+        payload["command"] = "demo"
+        payload["figure"] = figure
+        print(json.dumps(payload, indent=2, default=str))
+        return 0
+    print(consensus_loop.format_report(result))
+    if figure is not None:
+        print(f"figure -> {figure['path']}")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="freecps",
                                 description=__doc__.splitlines()[0])
@@ -421,6 +527,8 @@ def main(argv=None):
     s = sub.add_parser("gap", help="decentralization gap table")
     s.add_argument("--w", nargs="*", type=float)
     s.add_argument("--D", type=int, default=32)
+    s.add_argument("--json", action="store_true",
+                   help="emit a JSON document instead of the table")
     s.set_defaults(fn=cmd_gap)
 
     s = sub.add_parser("theoremb", help="verify the observation theorem")
@@ -428,6 +536,8 @@ def main(argv=None):
     s.add_argument("--maxdeg", type=int, default=4)
     s.add_argument("--D", type=int, default=24)
     s.add_argument("--hdeg", type=int, default=10)
+    s.add_argument("--json", action="store_true",
+                   help="emit a JSON document instead of the report")
     s.set_defaults(fn=cmd_theoremb)
 
     s = sub.add_parser("cascade", help="cascade moment prediction")
@@ -456,6 +566,8 @@ def main(argv=None):
     s.add_argument("--trials", type=int, default=10)
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--kmax", type=int, default=6)
+    s.add_argument("--json", action="store_true",
+                   help="emit a JSON document instead of the table")
     s.set_defaults(fn=cmd_simulate)
 
     s = sub.add_parser("corridor",
@@ -480,11 +592,14 @@ def main(argv=None):
     s.add_argument("--w", type=float, default=None)
     s.add_argument("--wgrid", nargs="*", type=float)
     s.add_argument("--D", type=int, default=24)
+    s.add_argument("--json", action="store_true",
+                   help="emit a JSON document instead of the table")
     s.set_defaults(fn=cmd_ksensors)
 
     s = sub.add_parser("plot", help="render the flagship figures (PNG)")
     s.add_argument("--figure", default="all",
-                   choices=["phi", "gap", "corridor", "sim", "all"])
+                   choices=["phi", "gap", "corridor", "sim", "consensus",
+                            "all"])
     s.add_argument("--out", default="figures")
     s.add_argument("--D", type=int, default=24)
     s.add_argument("--v0", type=float, default=1.0)
@@ -501,6 +616,8 @@ def main(argv=None):
     s.add_argument("--bib",
                    help="bibliography JSON to check / lint against")
     s.add_argument("--file", help="extra report file to lint (v2 rules)")
+    s.add_argument("--json", action="store_true",
+                   help="emit a JSON document instead of the report")
     s.set_defaults(fn=cmd_check)
 
     s = sub.add_parser("lint", help="charter-lint a report / registry")
@@ -511,6 +628,8 @@ def main(argv=None):
     s.set_defaults(fn=cmd_lint)
 
     s = sub.add_parser("selftest", help="anchor checks")
+    s.add_argument("--json", action="store_true",
+                   help="emit a JSON document instead of the report")
     s.set_defaults(fn=cmd_selftest)
 
     s = sub.add_parser("claims", help="claims registry")
@@ -522,6 +641,32 @@ def main(argv=None):
     s.add_argument("--registry")
     s.add_argument("--add", nargs=3, metavar=("ID", "CONCEPT", "STATUS"))
     s.set_defaults(fn=cmd_catalog)
+
+    s = sub.add_parser("demo", help="run a worked example")
+    s.add_argument("--example", default="consensus", choices=["consensus"],
+                   help="the example to run")
+    s.add_argument("--K", type=int, default=3,
+                   help="number of agents in the consensus loop")
+    s.add_argument("--w", type=float, default=0.5,
+                   help="per-agent observation budget")
+    s.add_argument("--v0", type=float, default=1.0,
+                   help="variance of the base (plant) state")
+    s.add_argument("--D", type=int, default=24)
+    s.add_argument("--maxdeg", type=int, default=4)
+    s.add_argument("--hdeg", type=int, default=10)
+    s.add_argument("--out", default="figures",
+                   help="directory the figure is written to")
+    s.add_argument("--no-figure", action="store_true",
+                   help="do not render the figure")
+    s.add_argument("--no-monte-carlo", action="store_true",
+                   help="skip the finite-N Monte-Carlo route")
+    s.add_argument("--N", type=int, default=512)
+    s.add_argument("--trials", type=int, default=10)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--kmax", type=int, default=6)
+    s.add_argument("--json", action="store_true",
+                   help="emit a JSON document instead of the report")
+    s.set_defaults(fn=cmd_demo)
 
     args = p.parse_args(argv)
     try:

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "freecps"
-version = "1.1.0"
+version = "1.2.0"
 description = "Research workbench: free probability x cyber-physical control loops"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -48,6 +48,7 @@ include = ["freecps*"]
 # The bibliography, the claims registry and the catalog ship with the
 # package: the gate ("freecps check") must work from an installed wheel.
 [tool.setuptools.package-data]
+"freecps" = ["py.typed"]
 "freecps.research" = ["state/*.json"]
 
 [tool.pytest.ini_options]

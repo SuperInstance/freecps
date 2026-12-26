@@ -5,6 +5,63 @@ Versioning: MAJOR.MINOR.PATCH — research-engine state changes are
 additionally tracked inside the app (claims registry versions, catalog
 changelog).
 
+## [1.2.0] — 2026-12-26
+
+The workbench release: a worked example, typed results, machine-readable
+output, and a schema gate on the program's own research state. Every
+number the new example prints carries its claim status, and the three
+independent computational routes are reported side by side rather than
+averaged.
+
+### Added — the K-agent consensus loop (the worked example)
+- `freecps/examples/consensus_loop.py` — the worked example, also
+  runnable as a script and reachable from the CLI as
+  `freecps demo --example consensus`. It measures the per-agent
+  Theorem-B budget, the decentralization gap with its 1/w floor, the
+  exact pooling identity of the free heat flow
+  (`S(w) ⊞ … ⊞ S(w) = S(K·w)`, checked through the cumulant route and
+  the moment route), and the k-tuple budget — which stays labelled a
+  **conjecture** for k ≥ 2 (catalog problem S1), as it is everywhere
+  else in the program.
+- The example reports the moment route, the word-basis route and the
+  finite-N Monte-Carlo route next to each other and prints the largest
+  disagreement between the routes that predict the same quantity. No
+  route is averaged with another, and no residual is smoothed away.
+- `figures/consensus_loop.png` — the budget algebra (with the
+  conjectured curves named as conjectures) and the measured corridor of
+  the fused law. `freecps plot --figure consensus` renders it.
+
+### Added — typed results
+- `freecps/results.py` — every public function now returns a result
+  record: a dataclass that *is* a dict. `out["phi_star"]` keeps
+  working unchanged, `out.phi_star` is new and type-checked, dict
+  equality is unchanged, and `json.dumps` of a result gives the same
+  document the 1.1.0 dict gave.
+- Type annotations across the public surface, and a PEP 561
+  `py.typed` marker, so the package ships its type information.
+
+### Added — machine-readable output
+- `--json` on `selftest`, `check`, `gap`, `theoremb`, `simulate` and
+  `ksensors`, and on the new `demo` command. With `--json` the command
+  prints one JSON document on stdout and nothing else; the exit code
+  is unchanged, so the JSON forms drop into a script or a CI job
+  without a second convention.
+
+### Added — the research-state schema
+- `freecps.guard.check_research_state` validates the *shape* of the
+  shipped research state (the claims registry, the open-problem
+  catalog and the bibliography) against a schema: S1 missing or
+  unreadable file, S2 missing field, S3 wrong type, S4 empty required
+  text, S5 a status outside its permitted set, S6 a duplicate id, S7
+  an undeclared field, S8 a malformed date. It joins the aggregate
+  gate as its eighth check, next to the bibliography and claims
+  content rules.
+
+### Fixed — the README on PyPI
+- The README's figure and licence links were relative paths, so they
+  did not resolve on the PyPI project page. They are now absolute
+  URLs.
+
 ## [1.1.0] — 2026-12-26
 
 The audited release. The package was reviewed by four agents, each

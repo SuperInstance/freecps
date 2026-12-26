@@ -14,9 +14,9 @@ This module extends ``freecps.linter`` (guardrails v1) with:
 * **R4 automation** — ``lint_text_v2`` adds rule L7: a number quoted
   to 4+ significant decimals must be followed within 40 characters by
   a source tag ('exact', 'anchor', '(E<digits>' or '[UNVERIFIED]').
-* **CI gate** — ``aggregate_check`` runs seven checks (imports, the
-  three numeric anchors, bibliography, claims registry, report
-  linting) and returns ``{'ok': bool, 'checks': [...]}``.
+* **CI gate** — ``aggregate_check`` runs eight checks (imports, the
+  three numeric anchors, bibliography, claims registry, research-state
+  schema, report linting) and returns ``{'ok': bool, 'checks': [...]}``.
 
 Bibliography rules
 ------------------
@@ -72,6 +72,7 @@ from .linter import lint_claims, lint_text
 __all__ = [
     "aggregate_check",
     "check_bibliography",
+    "check_research_state",
     "lint_text_v2",
     "load_bibliography",
 ]
@@ -261,7 +262,7 @@ def lint_text_v2(text: str, bibliography: dict | None = None,
 # aggregate CI gate
 # ----------------------------------------------------------------------
 def aggregate_check(pkg_root: str | None = None) -> dict:
-    """Run the seven guardrail checks; never raises.
+    """Run the eight guardrail checks; never raises.
 
     Returns ``{'ok': bool, 'checks': [{'name', 'ok', 'detail'}, ...]}``.
     Each check runs in its own try/except so one failure does not
@@ -289,8 +290,263 @@ def aggregate_check(pkg_root: str | None = None) -> dict:
     run("anchor_gap", lambda: _check_anchor_gap())
     run("bibliography", lambda: _check_bibliography_file(pkg_root))
     run("claims", lambda: _check_claims_file(pkg_root))
+    run("research_state", lambda: _check_research_state_file(pkg_root))
     run("reports", lambda: _check_reports_file(pkg_root))
     return {"ok": all(c["ok"] for c in checks), "checks": checks}
+
+
+# -- research-state schema (S1-S8) ------------------------------------
+#: the shipped research state, and the JSON type each file must have
+RESEARCH_STATE_FILES = {
+    "claims.json": list,
+    "catalog.json": dict,
+    "bibliography.json": dict,
+}
+
+#: required fields of a claim entry, and the type each must have
+CLAIM_FIELDS = {
+    "id": str,
+    "statement": str,
+    "status": str,
+    "proof": str,
+    "evidence": list,
+    "caveat": str,
+    "added": str,
+}
+
+#: required fields of a catalog problem, and the type each must have
+PROBLEM_FIELDS = {
+    "id": str,
+    "concept": str,
+    "algebraic_object": str,
+    "information_measure": str,
+    "control_analog": str,
+    "question": str,
+    "status": str,
+    "history": list,
+}
+
+#: the catalog status tokens (P / V / C / O, and their combinations)
+CATALOG_STATUS_TOKENS = ("P", "V", "C", "O")
+
+#: an ISO date, as the registries stamp their entries
+ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _state_finding(rule: str, desc: str, match: str = "") -> dict:
+    """One schema finding, in the linter's dict shape."""
+    return {"rule": rule, "desc": desc, "match": match, "line": 0}
+
+
+def _type_name(value) -> str:
+    """The JSON-ish type name of ``value`` (bool is not an int here)."""
+    if isinstance(value, bool):
+        return "boolean"
+    return type(value).__name__
+
+
+def _check_entry(entry, fields: dict, label: str, findings: list,
+                 seen_ids: set, allowed=None, id_required=True) -> None:
+    """Validate one registry entry against its field schema.
+
+    ``allowed`` is an optional set of permitted values for the
+    ``status`` field; ``id_required`` says whether the entry must
+    carry a non-empty, unique id.
+    """
+    if not isinstance(entry, dict):
+        findings.append(_state_finding(
+            "S3", f"{label} entry is a {_type_name(entry)}, "
+                  "expected an object", ""))
+        return
+    for name, kind in fields.items():
+        if name not in entry:
+            findings.append(_state_finding(
+                "S2", f"{label} entry is missing the field {name!r}", name))
+            continue
+        value = entry[name]
+        if kind is int and isinstance(value, bool):
+            findings.append(_state_finding(
+                "S3", f"{label} field {name!r} must be an integer, "
+                      "got a boolean", name))
+            continue
+        if not isinstance(value, kind):
+            findings.append(_state_finding(
+                "S3", f"{label} field {name!r} must be "
+                      f"{kind.__name__}, got {_type_name(value)}", name))
+    for name in entry:
+        if name not in fields:
+            findings.append(_state_finding(
+                "S7", f"{label} entry carries the unknown field {name!r}",
+                name))
+    ident = entry.get("id")
+    if id_required:
+        if not isinstance(ident, str):
+            if "id" in entry:
+                findings.append(_state_finding(
+                    "S3", f"{label} field 'id' must be a string, got "
+                          f"{_type_name(ident)}", "id"))
+        elif not ident.strip():
+            findings.append(_state_finding(
+                "S4", f"{label} entry has an empty id", "id"))
+        elif ident in seen_ids:
+            findings.append(_state_finding(
+                "S6", f"duplicate {label} id {ident!r}", ident))
+        else:
+            seen_ids.add(ident)
+    status = entry.get("status")
+    if allowed is not None and isinstance(status, str) and status not in allowed:
+        findings.append(_state_finding(
+            "S5", f"{label} status {status!r} is not one of "
+                  f"{sorted(allowed)}", status))
+
+
+def check_research_state(state_dir: str | None = None) -> list[dict]:
+    """Validate the shipped research state against its schema.
+
+    The research state is the program's living memory: the claims
+    registry, the open-problem catalog and the bibliography.  A
+    malformed state is not cosmetic -- it is the program's own record
+    of what has been proved and what is still open, so the gate checks
+    its *shape* as well as its content (the content rules live in
+    ``check_bibliography`` (B1-B3) and ``lint_claims`` (C1-C3)).
+
+    Rules
+    -----
+    S1  a state file is missing, is not valid JSON, or does not have
+        the top-level JSON type the schema demands.
+    S2  a registry entry is missing a required field.
+    S3  a registry field has the wrong type.
+    S4  a required identifier or text field is empty.
+    S5  a status is outside its permitted set.
+    S6  two entries share an id.
+    S7  an entry carries a field the schema does not declare.
+    S8  a date stamp is not an ISO date.
+
+    Findings use the linter dict shape
+    ({'rule', 'desc', 'match', 'line'}); there is no line in a JSON
+    registry, so 'line' is 0.
+    """
+    from .research.claims import STATUSES
+
+    if state_dir is None:
+        state_dir = _state_dir()
+    findings: list[dict] = []
+
+    def _load(name):
+        path = os.path.join(state_dir, name)
+        if not os.path.exists(path):
+            findings.append(_state_finding(
+                "S1", f"research state file {name} is missing", name))
+            return None
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, OSError) as e:
+            findings.append(_state_finding(
+                "S1", f"research state file {name} is not readable JSON: {e}",
+                name))
+            return None
+
+    # -- claims.json
+    claims = _load("claims.json")
+    if claims is not None:
+        if not isinstance(claims, list):
+            findings.append(_state_finding(
+                "S1", "claims.json must hold a list of claims, got "
+                      f"{_type_name(claims)}", "claims.json"))
+        else:
+            seen: set = set()
+            for entry in claims:
+                _check_entry(entry, CLAIM_FIELDS, "claim", findings, seen,
+                             allowed=set(STATUSES))
+                added = entry.get("added") if isinstance(entry, dict) else None
+                if isinstance(added, str):
+                    if not ISO_DATE.match(added):
+                        findings.append(_state_finding(
+                            "S8", f"claim date {added!r} is not an ISO date",
+                            added))
+                    else:
+                        try:
+                            date_cls = _iso_date(added)
+                        except ValueError:
+                            findings.append(_state_finding(
+                                "S8", f"claim date {added!r} is not a real "
+                                      "calendar date", added))
+                        else:
+                            del date_cls
+                if isinstance(entry, dict):
+                    statement = entry.get("statement")
+                    if isinstance(statement, str) and not statement.strip():
+                        findings.append(_state_finding(
+                            "S4", "claim entry has an empty statement",
+                            "statement"))
+
+    # -- catalog.json
+    catalog = _load("catalog.json")
+    if catalog is not None:
+        if not isinstance(catalog, dict):
+            findings.append(_state_finding(
+                "S1", "catalog.json must hold an object, got "
+                      f"{_type_name(catalog)}", "catalog.json"))
+        else:
+            for name in ("version", "changelog", "problems"):
+                if name not in catalog:
+                    findings.append(_state_finding(
+                        "S2", f"catalog.json is missing the field {name!r}",
+                        name))
+            version = catalog.get("version")
+            if version is not None and not isinstance(version, int):
+                findings.append(_state_finding(
+                    "S3", "catalog.json field 'version' must be an integer, "
+                          f"got {_type_name(version)}", "version"))
+            elif isinstance(version, int) and isinstance(version, bool):
+                findings.append(_state_finding(
+                    "S3", "catalog.json field 'version' must be an integer, "
+                          "got a boolean", "version"))
+            changelog = catalog.get("changelog")
+            if isinstance(changelog, list):
+                for row in changelog:
+                    if (not isinstance(row, list) or len(row) != 2
+                            or not all(isinstance(x, str) for x in row)):
+                        findings.append(_state_finding(
+                            "S3", "catalog.json changelog rows must be "
+                                  "[date, note] string pairs", "changelog"))
+            problems = catalog.get("problems")
+            if isinstance(problems, list):
+                seen_problems: set = set()
+                for entry in problems:
+                    # a catalog status is a COMBINATION of tokens
+                    # ("C/O"), so it is validated token by token below
+                    # rather than against a flat set of allowed values
+                    _check_entry(entry, PROBLEM_FIELDS, "problem", findings,
+                                 seen_problems)
+                    status = (entry.get("status")
+                              if isinstance(entry, dict) else None)
+                    if isinstance(status, str):
+                        for token in status.split("/"):
+                            if token not in CATALOG_STATUS_TOKENS:
+                                findings.append(_state_finding(
+                                    "S5", f"catalog status token {token!r} is "
+                                          "not one of P/V/C/O", status))
+                    concept = entry.get("concept") if isinstance(entry, dict) else None
+                    if isinstance(concept, str) and not concept.strip():
+                        findings.append(_state_finding(
+                            "S4", "problem entry has an empty concept",
+                            "concept"))
+
+    # -- bibliography.json (shape; the content rules are B1-B3)
+    bib = _load("bibliography.json")
+    if bib is not None and not isinstance(bib, dict):
+        findings.append(_state_finding(
+            "S1", "bibliography.json must hold an object, got "
+                  f"{_type_name(bib)}", "bibliography.json"))
+    return findings
+
+
+def _iso_date(text: str):
+    """Parse an ISO date, raising ValueError on a malformed one."""
+    from datetime import date
+    return date.fromisoformat(text)
 
 
 # -- individual checks -------------------------------------------------
@@ -370,6 +626,18 @@ def _check_claims_file(pkg_root):
         f"(proved {s['proved']}, verified {s['verified']}, "
         f"machine {s['machine']}, conditional {s['conditional']}, "
         f"conjectured {s['conjectured']}, open {s['open']})")
+
+
+def _check_research_state_file(pkg_root):
+    findings = check_research_state(_state_dir())
+    if findings:
+        rules = ", ".join(f"{f['rule']}x{sum(1 for g in findings if g['rule'] == f['rule'])}"
+                          for f in {g["rule"]: g for g in findings}.values())
+        return False, (f"{len(findings)} schema finding(s) in the shipped "
+                       f"research state [{rules}]: "
+                       f"{findings[0]['desc']}")
+    return True, ("claims.json, catalog.json and bibliography.json match "
+                  "the research-state schema")
 
 
 # -- the 'reports' check ------------------------------------------------
