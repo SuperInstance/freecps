@@ -1,0 +1,205 @@
+# freecps User Guide (v1.1.0)
+
+## 1. What this is
+
+`freecps` is a research workbench for the program *Dynamical Algebra ×
+Free Fisher Information × Cyber-Physical Control Loops*. It packages
+the validated numerics behind the program's research reports into a
+usable application with five layers:
+
+1. **Numerical layer** (`freecps.freeprob`, `freecps.freepair`) —
+   free-probability computations, exact up to series truncation.
+2. **Simulation layer** (`freecps.simulate`) — finite-N Monte-Carlo
+   cross-validation, the second computational route (charter S3).
+3. **Control layer** (`freecps.control`) — dissipation corridor,
+   consensus margins, and the S1 k-sensor conjecture explorer.
+4. **Research-engine layer** (`freecps.research`) — claims registry,
+   open-problem catalog, experiments, seven-segment iteration reports.
+5. **Guardrail layer** (`freecps.linter`, `freecps.guard`) — charter
+   rules L1–L7/B1–B3/C1–C3, bibliography checking, and the aggregate
+   CI gate.
+
+The visualization layer (`freecps.plotting`) renders the four
+flagship figures.
+
+## 2. The numerical layer
+
+### One-variable theory (`freeprob`)
+
+The fundamental objects are **free cumulants** `r_n`. Free cumulants
+linearize free additive convolution: `r(X ⊞ Y) = r(X) + r(Y)`.
+
+```python
+from freecps import freeprob as fp
+
+r = fp.boxplus_cumulants(                       # two-point ⊞ S(0.2)
+    fp.cumulants_from_moments(fp.two_point_moments(1.0, 82), 80),
+    fp.semicircle_cumulants(0.2, 80))
+m = fp.moments_from_cumulants(r, 66)            # exact moments
+halfwidth = abs(m[64]) ** (1 / 128) * (1 + 3 / 256)
+ph = fp.chebyshev_phi_star(m, halfwidth, 32)    # Φ* machinery
+phi = ph["partial"][-8]                         # E1 tail convention
+```
+
+Key functions: `semicircle_cumulants`, `two_point_moments`,
+`arcsine_centered_moments`, `cumulants_from_moments`,
+`moments_from_cumulants`, `boxplus_cumulants`, `chebyshev_phi_star`
+(returns partial sums — divergence of partial sums is the
+non-existence diagnostic for conjugate variables), `S_from_moments`,
+`moments_from_S`, `boxtimes_S` (free multiplicative convolution),
+`mp_cumulants` (mean-λ convention — see §3), `h_curve_from_phi`.
+
+### Pairs and channels (`freepair`)
+
+The observation channel `Y = X + √w·S` with `S` a standard semicircle
+free from `X`. Theorem B: the pair's conjugate variables are
+`η_X = h(X) − (Y−X)/w`, `η_Y = (Y−X)/w`, and
+`Φ*(X,Y) = Φ*(X) + 2/w`.
+
+```python
+from freecps import freepair as fpp
+
+fpp.tau_word(tuple("xxss"), {2: 0.5})           # exact mixed moments
+out = fpp.verify_observation_theorem({2: 0.5}, 2*0.5**0.5, w=0.6,
+                                     max_deg=6)
+assert max(out["resX"], out["resY"]) < 1e-12     # word identities
+assert abs(out["phi_pair_direct"] - out["phi_pair_formula"]) < 1e-12
+```
+
+## 3. The simulation layer (E10)
+
+```python
+from freecps.simulate import boxplus_moments_mc, mp_moments_mc
+
+out = boxplus_moments_mc(a=1.0, w=0.2, N=512, trials=10, seed=0)
+# out['theory'] vs out['mc']: max rel err ≈ 5e-4 at N=512
+```
+
+Independent Haar-conjugated ensembles are asymptotically free, so
+empirical moments of `A + B` converge to the boxplus prediction with
+no shared code or mathematics — the two-route rule (S3) in software.
+
+**Convention pitfall, encoded on purpose:** `mp_cumulants(lam)`
+(r_n = λ, mean λ) is realized by the **M×M companion Wishart**
+`(1/M) X^H X`, *not* the N×N sample covariance `(1/M) X X^H` (which
+gives the mean-1 convention). `mp_moments_mc` implements the correct
+companion.
+
+## 4. The control layer
+
+```python
+from freecps.control import (dissipation_corridor, consensus_margins,
+                             k_sensor_budget)
+
+dissipation_corridor()      # Φ* between CR floor 1/(v0+w) and
+                            #   Blachman ceiling 1/w; w·Δ → 1
+consensus_margins()         # loop-gain mean 2.45 (exact), Cantelli
+                            #   bound on P(gain ≥ threshold)
+k_sensor_budget(k=2)        # S1 CONJECTURE explorer — the k-tuple
+                            #   formula is UNPROVEN for k ≥ 2
+```
+
+Every output carries explicit claim-status strings ('verified',
+'conditional (Blachman)', 'conjectured (catalog S1)', 'proved
+(classical)') — nothing is silently promoted.
+
+## 5. The research engine
+
+### Claims registry
+
+```python
+from freecps.research import Claims
+reg = Claims(path="freecps/research/state/claims.json")       # loads if exists
+reg.add("E1x", "new claim statement", "conjectured")
+reg.settle("C2", "verified", evidence=["E10"])  # guarded promotion
+reg.save()
+```
+
+Status transitions are guarded: `proved` needs a proof reference,
+`verified`/`machine` need evidence ids, settled claims cannot be
+demoted. The shipped registry holds 16 claims (4 proved, 6 verified,
+3 machine, 2 conditional, 1 conjectured).
+
+### Catalog (living matrix)
+
+```python
+from freecps.research import Catalog
+cat = Catalog(path="freecps/research/state/catalog.json")
+cat.get("S1").resolve("P/V", note="settled in iteration 3")
+cat.matrix_markdown()
+```
+
+### Iterations
+
+```python
+from freecps.research import run_iteration
+it = run_iteration(number=3, target="S1",
+                   outdir="research/iterations")
+```
+
+The seven segments mirror the program's report structure. Experiment
+names may be any of the nine registered functions (`phi_star_of_law`,
+`gap_table`, `verify_observation_theorem`, `cascade_moments`,
+`boxplus_moments_mc`, `mp_moments_mc`, `dissipation_corridor`,
+`consensus_margins`, `k_sensor_budget`); the simulate/control entries
+are registered lazily to keep imports acyclic. Claim updates are made
+by the researcher through the registry — the engine never auto-promotes
+a status.
+
+## 6. Guardrails
+
+```bash
+freecps check                           # CI gate: 7 checks
+freecps check --file report.md --bib freecps/research/state/bibliography.json
+freecps lint --file report.md --citations Voi98,Bia97
+freecps lint --claims freecps/research/state/claims.json
+```
+
+Mechanical rules: L1 placeholders · L2 overclaiming · L3
+proved-without-registration · L4/L7 numbers-need-sources (L7 in guard
+v2) · L5 unknown citations · L6 unverified citation without an
+`[UNVERIFIED]` tag · B1–B3 bibliography consistency · C1–C3 registry
+consistency. Exit code 1 on any finding — CI-ready. Note: `check
+--file` does NOT apply the code-block/table masking the built-in
+reports check uses, so self-documenting files may flag extra L1/L2
+findings there.
+
+The bibliography carries the program's one external conditional
+dependency (the free Stam/Blachman ceiling) as an explicit
+`[UNVERIFIED]` entry (`FreeStam`), matching the conditional status of
+claims A6/B4 — the honesty discipline applies to the tool itself.
+
+## 7. Figures
+
+```bash
+freecps plot --figure all --out figures
+```
+
+`phi` (existence diagnostic: convergence vs divergence of Φ* partial
+sums), `gap` (Δ(w) with the 1/w floor and the w·Δ → 1 limit),
+`corridor` (the shaded dissipation corridor), `sim` (theory-vs-MC
+bars). PNG at 150 dpi.
+
+## 8. Verification policy
+
+- Run `freecps check` and the test suite after any change; all the
+  tests must pass (`pytest tests/` or each file standalone).
+- The anchors are machine-exact (1e-16-class); regressions beyond
+  1e-9 indicate a broken invariant, not numerical noise.
+- Mapping to the program's experiment series: E1 ↔ `phi_star_of_law`,
+  E7 ↔ `gap_table`, E6/E9 ↔ `verify_observation_theorem`,
+  E3/E8 ↔ `cascade_moments`, E10 ↔ `freecps.simulate`.
+
+## 9. Extending
+
+Add an experiment by registering a function in
+`freecps/research/experiments.py`:
+
+```python
+EXPERIMENTS["my_experiment"] = my_function   # returns a JSON dict
+```
+
+It becomes available to `freecps iterate` and the iteration engine
+automatically. Modules that import `research.experiments` must instead
+register through `research/iterate.py::extend_registry` (see its
+docstring) to avoid a circular import.

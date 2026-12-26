@@ -1,0 +1,182 @@
+[
+  {
+    "id": "A1",
+    "statement": "Phi*(semicircle(v)) = 1/v exactly at every series order",
+    "status": "machine",
+    "proof": "Chebyshev-GS anchor (E1)",
+    "evidence": [
+      "selftest",
+      "E1"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "A2",
+    "statement": "Free Cramer-Rao: Phi*(X) * Var(X) >= 1 for any X with a conjugate variable",
+    "status": "verified",
+    "proof": "",
+    "evidence": [
+      "E1"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "A3",
+    "statement": "Centered arcsine admits no conjugate variable (A-functional unbounded)",
+    "status": "machine",
+    "proof": "A(p)=p(1/2)-p(-1/2) unbounded (E1)",
+    "evidence": [
+      "E1"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "A4",
+    "statement": "Two-point law admits no conjugate variable (Gram degeneracy, atomic)",
+    "status": "machine",
+    "proof": "Hankel degeneracy (E1)",
+    "evidence": [
+      "E1"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "A5",
+    "statement": "Softened laws (two-point/arcsine) boxplus S_w with w>0 admit conjugate variables",
+    "status": "verified",
+    "proof": "",
+    "evidence": [
+      "E1"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "A6",
+    "statement": "Blachman ceiling Phi*(mu boxplus S_w) <= 1/w, equality iff mu semicircular",
+    "status": "conditional",
+    "proof": "",
+    "evidence": [
+      "E1",
+      "E7"
+    ],
+    "caveat": "free Stam inequality, literature attribution [UNVERIFIED]; independently verified numerically",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "B1",
+    "statement": "Free-tuple additivity: conjugate variables of a free tuple are componentwise; Phi* adds",
+    "status": "proved",
+    "proof": "Thm A, Iteration-2 report (NC-block induction)",
+    "evidence": [
+      "E6"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "B2",
+    "statement": "Observation channel: eta_X = h(X)-(Y-X)/w, eta_Y = (Y-X)/w, Phi*(X,Y) = Phi*(X) + 2/w for every base law",
+    "status": "proved",
+    "proof": "Thm B, Iteration-2 report (triangular chain rule + Thm A)",
+    "evidence": [
+      "E6",
+      "E9"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "B3",
+    "statement": "Gaussian layer: free regression, MMSE, tr(Sigma^-1) formulas coincide verbatim with the classical Gaussian channel",
+    "status": "proved",
+    "proof": "Prop C, Iteration-2 report; machine-checked regression identities",
+    "evidence": [
+      "E6"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "B4",
+    "statement": "Decentralization gap Delta = 2/w - Phi*(X boxplus S_w) >= 1/w, equality iff semicircular",
+    "status": "conditional",
+    "proof": "Cor D, Iteration-2 report",
+    "evidence": [
+      "E7"
+    ],
+    "caveat": "conditional on Blachman ceiling (A6)",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "B5",
+    "statement": "w*Delta -> 1 as w -> infinity for every base law (CR floor + Blachman ceiling sandwich)",
+    "status": "proved",
+    "proof": "Cor D asymptotics, Iteration-2 report",
+    "evidence": [
+      "E7"
+    ],
+    "caveat": "uses A6 ceiling for the upper sandwich",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "C1",
+    "statement": "Cascade margins: k-stage S-transform products predict loop-gain moments (k=2: E3, k=3: E8, N<=1024)",
+    "status": "verified",
+    "proof": "",
+    "evidence": [
+      "E3",
+      "E8"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "C2",
+    "statement": "Three-stage composite edge fluctuation exponent is -0.515 (vs TW -2/3) \u2014 anomaly, not settled",
+    "status": "conjectured",
+    "proof": "",
+    "evidence": [
+      "E8"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "D1",
+    "statement": "Finite-N cross-validation: empirical spectral moments of U diag(+-1) U* + V G V* (independent Haar U, V; GUE-scaled G) match the boxplus prediction within 0.1% for m2..m6 at N=512 (10 trials, seeded)",
+    "status": "verified",
+    "proof": "",
+    "evidence": [
+      "E10"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "D2",
+    "statement": "mp_cumulants(lam) (r_n = lam, mean lam) is realized by the MxM companion Wishart (1/M) X^H X, M = N/lam; the NxN sample covariance realizes the mean-1 convention instead and must not be compared against it",
+    "status": "verified",
+    "proof": "",
+    "evidence": [
+      "E10"
+    ],
+    "caveat": "",
+    "added": "2026-12-25"
+  },
+  {
+    "id": "D3",
+    "statement": "Dissipation corridor numerics: measured Phi*(two-point(+-sqrt(v0)) boxplus S(w)) stays inside [1/(v0+w), 1/w] on the default w-grid, with w*Delta >= 1 decreasing toward 1 as w grows",
+    "status": "verified",
+    "proof": "",
+    "evidence": [
+      "E10"
+    ],
+    "caveat": "upper bound side conditional on claim A6 (Blachman ceiling)",
+    "added": "2026-12-25"
+  }
+]

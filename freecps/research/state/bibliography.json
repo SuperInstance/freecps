@@ -1,0 +1,50 @@
+{
+  "Voi98": {
+    "title": "The analogues of entropy and of Fisher's information measure in free probability theory. V",
+    "authors": "D. Voiculescu",
+    "year": 1998,
+    "venue": "Inventiones mathematicae 132",
+    "verified": true,
+    "note": ""
+  },
+  "Bia97": {
+    "title": "On the free convolution with a semi-circular distribution",
+    "authors": "P. Biane",
+    "year": 1997,
+    "venue": "",
+    "verified": true,
+    "note": ""
+  },
+  "NiSp06": {
+    "title": "Lectures on the Combinatorics of Free Probability",
+    "authors": "A. Nica, R. Speicher",
+    "year": 2006,
+    "venue": "Cambridge University Press",
+    "verified": true,
+    "note": ""
+  },
+  "AGZ10": {
+    "title": "An Introduction to Random Matrices",
+    "authors": "G. W. Anderson, A. Guionnet, O. Zeitouni",
+    "year": 2010,
+    "venue": "Cambridge University Press",
+    "verified": true,
+    "note": ""
+  },
+  "Blachman65": {
+    "title": "The convolution inequality for entropy powers",
+    "authors": "N. M. Blachman",
+    "year": 1965,
+    "venue": "IEEE Transactions on Information Theory",
+    "verified": true,
+    "note": "classical result; free-probability analog is the conditional claim"
+  },
+  "FreeStam": {
+    "title": "Free Stam/Blachman ceiling: Phi*(mu boxplus S_w) <= 1/w",
+    "authors": "(attribution pending)",
+    "year": 0,
+    "venue": "",
+    "verified": false,
+    "note": "The free-probability analog is relied on conditionally by claims A6/B4 (charter rule R1); a literature source has not been located — [UNVERIFIED]"
+  }
+}

@@ -1,0 +1,9 @@
+include LICENSE
+include CHANGELOG.md
+include CONTRIBUTING.md
+include ruff.toml
+recursive-include docs *.md
+recursive-include research *.md *.json
+recursive-include scripts *.py
+recursive-include figures *.png
+recursive-include provenance *.txt *.csv *.pdf *.png

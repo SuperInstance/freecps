@@ -1,0 +1,38 @@
+# Ruff configuration, following the fleet's house rule set
+# (see SuperInstance/git-agent) with one documented exception.
+#
+# pep8-naming (N) is deliberately not selected. This package names its
+# quantities after the mathematics they carry -- the free pair (X, S),
+# the S-transform, the series order D, the conjugate halfwidth -- and
+# several of those names are public keyword arguments (D=, max_deg=,
+# h_deg=). Renaming them would change the public API and obscure the
+# formulas they stand for. Naming is reviewed by a human, not by the
+# linter; every other rule in the house set is enforced.
+#
+# B905 (zip without strict=) is left on: the lengths are checked where
+# it matters, and the strict= argument is available on every Python
+# version this package supports (>= 3.10).
+
+target-version = "py311"
+line-length = 100
+
+[lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "SIM", # flake8-simplify
+    "RUF", # ruff-specific rules
+]
+
+[lint.per-file-ignores]
+# the long prose lines in the charter-facing tests
+"tests/*" = ["E501"]
+# The figure labels deliberately carry the typographic minus sign
+# (U+2212) and the Greek symbols a scientific figure wants. RUF001 and
+# RUF002 would rewrite them to ASCII hyphens, which is a downgrade of
+# the figure's typography, not a fix.
+"freecps/plotting.py" = ["RUF001", "RUF002"]

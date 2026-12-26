@@ -1,0 +1,107 @@
+{
+  "version": 4,
+  "changelog": [
+    [
+      "2026-12-25",
+      "v1: initial matrix (Iteration 1)"
+    ],
+    [
+      "2026-12-25",
+      "v2: observation-channel rows added; k-sensor arrays promoted to top target (Iteration 2)"
+    ],
+    [
+      "2026-12-25",
+      "v3: v0.2.0: simulation + control layers shipped; S1 explorer added, formula still conjectured"
+    ],
+    [
+      "2026-12-25",
+      "v4: v0.3.0: plotting + guardrails v2 layers; bibliography seeded, FreeStam carried as [UNVERIFIED]"
+    ]
+  ],
+  "problems": [
+    {
+      "id": "S1",
+      "concept": "k-sensor arrays",
+      "algebraic_object": "tuple (X, Y_1..Y_k), Y_i = X + sqrt(w_i) S_i",
+      "information_measure": "Phi*(tuple) = Phi*(X) + sum 2/w_i ?",
+      "control_analog": "coordination budget Delta_k",
+      "question": "Does the k-fold triangular change of variables give Phi* = Phi*(X) + sum_i 2/w_i, and is Delta_k >= k/(2w)?",
+      "status": "C/O",
+      "history": [
+        [
+          "2026-12-25",
+          "C/O -> C/O: promoted to Iteration-3 top target"
+        ],
+        [
+          "2026-12-25",
+          "k-sensor budget explorer shipped (freecps.control.k_sensor_budget); tuple formula remains unproven for k>=2 (C/O)"
+        ]
+      ]
+    },
+    {
+      "id": "S2",
+      "concept": "Lindblad bridge",
+      "algebraic_object": "GKSL flows vs boxplus-semigroups",
+      "information_measure": "quantum Fisher (SLD)",
+      "control_analog": "dissipative/back-action models",
+      "question": "Is the law flow of the matrix lift of a one-qubit amplitude-damping GKSL flow a free-convolution semigroup?",
+      "status": "O",
+      "history": []
+    },
+    {
+      "id": "S3",
+      "concept": "unconditional Blachman",
+      "algebraic_object": "subordination calculus",
+      "information_measure": "1/Phi* superadditivity",
+      "control_analog": "certificate independence",
+      "question": "Direct subordination proof of Phi*(mu boxplus S_w) <= 1/w for one-variable soft-edge laws?",
+      "status": "O",
+      "history": []
+    },
+    {
+      "id": "S4",
+      "concept": "composite edge exponent",
+      "algebraic_object": "boxtimes products, k>=3",
+      "information_measure": "edge information",
+      "control_analog": "margin budgets",
+      "question": "Edge universality class of composite free products (fitted -0.515 vs TW -2/3)?",
+      "status": "O",
+      "history": [
+        [
+          "2026-12-25",
+          "new from E8 anomaly"
+        ]
+      ]
+    },
+    {
+      "id": "S5",
+      "concept": "relative Fisher channel",
+      "algebraic_object": "conditional free Fisher info",
+      "information_measure": "Phi*(X || Y)",
+      "control_analog": "channel capacity analog",
+      "question": "Does the gap Delta equal a conditional-information increment in the conditional free Fisher calculus (Jekel)?",
+      "status": "O",
+      "history": []
+    },
+    {
+      "id": "R1",
+      "concept": "entropy side",
+      "algebraic_object": "free de Bruijn / EPI along the loop",
+      "information_measure": "which free entropy does 1/Phi* bound?",
+      "control_analog": "performance certificates",
+      "question": "Identify the free entropy quantity bounded by 1/Phi* along loop flows.",
+      "status": "O",
+      "history": []
+    },
+    {
+      "id": "R2",
+      "concept": "OU loop converse",
+      "algebraic_object": "boxplus-Markov flows",
+      "information_measure": "Phi*(X_t) <= 1/w_t",
+      "control_analog": "dissipation converse",
+      "question": "Converse rate for the Lyapunov certificate; time-varying channel budgets w_t.",
+      "status": "O",
+      "history": []
+    }
+  ]
+}
