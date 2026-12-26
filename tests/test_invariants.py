@@ -82,7 +82,7 @@ def nc_partitions(n):
             return
         first = items[0]
         for rest in subsets(items[1:]):
-            yield (first,) + rest
+            yield (first, *rest)
             yield rest
 
     def rec(items):
@@ -91,10 +91,10 @@ def nc_partitions(n):
             return
         first = items[0]
         for rest in subsets(items[1:]):
-            block = [first] + list(rest)
+            block = [first, *rest]
             remaining = [i for i in items if i not in block]
             for tail in rec(remaining):
-                yield [tuple(block)] + tail
+                yield [tuple(block), *tail]
 
     return list(rec(list(range(n))))
 
