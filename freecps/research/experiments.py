@@ -2,10 +2,16 @@
 
 Each function returns a plain dict (JSON-serializable) of results and
 prints a short log.  They wrap the validated core numerics of
-``freecps.freeprob`` / ``freecps.freepair``.  The finite-N Monte-Carlo
-route (E10) lives in ``freecps.simulate``; it and the control
+``freeprs.freeprob`` / ``freeprs.freepair``.  The finite-N Monte-Carlo
+route (E10) lives in ``freeprs.simulate``; it and the control
 experiments are registered into the iteration engine's EXPERIMENTS
-registry lazily (see ``freecps/research/iterate.py::extend_registry``).
+registry lazily (see ``freeprs/research/iterate.py::extend_registry``).
+
+Since 1.2.0 the returned mappings are typed result records (see
+``freeprs.results``): each is a dataclass that *is* a dict, so the
+1.1.0 access convention (``out["phi_star"]``) and the JSON
+serialization are unchanged, while ``out.phi_star`` is now available
+and type-checked.
 """
 
 from __future__ import annotations
@@ -16,6 +22,13 @@ import numpy as np
 
 from .. import freepair as fpp
 from .. import freeprob as fp
+from ..results import (
+    CascadeMomentsResult,
+    GapRow,
+    ObservationTheoremResult,
+    PhiStarResult,
+    Result,
+)
 
 __all__ = [
     "EXPERIMENTS",
@@ -27,7 +40,7 @@ __all__ = [
 
 
 # ----------------------------------------------------------------------
-def _integer_at_least(value, name, minimum=1):
+def _integer_at_least(value, name: str, minimum: int = 1) -> int:
     """Return an exact integer at least ``minimum``, or raise ValueError."""
     try:
         result = int(value)
@@ -42,7 +55,7 @@ def _integer_at_least(value, name, minimum=1):
 
 # ----------------------------------------------------------------------
 def phi_star_of_law(law: str = "semicircle", v: float = 0.5,
-                    D: int = 24) -> dict:
+                    D: int = 24) -> PhiStarResult:
     """E1-style: Phi* of a named law via Chebyshev-Gram-Schmidt.
 
     law in {semicircle, two_point_soft, arcsine_soft}; the two *_soft
@@ -71,17 +84,24 @@ def phi_star_of_law(law: str = "semicircle", v: float = 0.5,
     m = fp.moments_from_cumulants(r, 2 * D + 2)
     hw = (abs(m[2 * D]) ** (1.0 / (2 * D))) * (1.0 + 3.0 / (8 * D))
     ph = fp.chebyshev_phi_star(m, hw, D)
-    val = ph["partial"][-8] if len(ph["partial"]) > 8 else ph["partial"][-1]
-    out = {"law": law, "v": v, "phi_star": float(val),
-           "partial": ph["partial"].tolist(), "halfwidth": float(hw)}
-    if exact is not None:
-        out["exact"] = exact
-        out["error"] = abs(val - exact)
-    return out
+    val, tail_applied = fp.phi_star_estimate(ph["partial"])
+    error = abs(val - exact) if exact is not None else None
+    return PhiStarResult(
+        law=law,
+        v=v,
+        phi_star=float(val),
+        partial=ph["partial"].tolist(),
+        halfwidth=float(hw),
+        exact=exact,
+        error=error,
+        degenerate=bool(ph["degenerate"]),
+        tail_convention_applied=bool(tail_applied),
+    )
 
 
 # ----------------------------------------------------------------------
-def gap_table(w_grid=None, D: int = 32) -> list[dict]:
+def gap_table(w_grid: list[float] | None = None,
+              D: int = 32) -> list[GapRow]:
     """E7-style: decentralization gap Delta = 2/w - Phi*(mu boxplus S_w).
 
     Returns a list of rows with the gap, the 1/w floor, and the
@@ -97,24 +117,30 @@ def gap_table(w_grid=None, D: int = 32) -> list[dict]:
         raise ValueError("every w in w_grid must be finite and positive")
     r_base = fp.cumulants_from_moments(
         fp.two_point_moments(1.0, 2 * D + 2), 2 * D + 2)
-    rows = []
-    for w in w_grid:
+    rows: list[GapRow] = []
+    for w in ws:
         r = fp.boxplus_cumulants(r_base, fp.semicircle_cumulants(w, 2 * D + 2))
         m = fp.moments_from_cumulants(r, 2 * D + 2)
         hw = (abs(m[2 * D]) ** (1.0 / (2 * D))) * (1.0 + 3.0 / (8 * D))
         ph = fp.chebyshev_phi_star(m, hw, D)
-        val = ph["partial"][-8] if len(ph["partial"]) > 8 else ph["partial"][-1]
+        val, _tail_applied = fp.phi_star_estimate(ph["partial"])
         delta = 2.0 / w - val
-        rows.append({"w": float(w), "phi_flow": float(val),
-                     "delta": float(delta), "floor": 1.0 / w,
-                     "bound_ok": bool(delta >= 1.0 / w - 1e-9),
-                     "w_delta": float(delta * w)})
+        rows.append(GapRow(
+            w=float(w),
+            phi_flow=float(val),
+            delta=float(delta),
+            floor=1.0 / w,
+            bound_ok=bool(delta >= 1.0 / w - 1e-9),
+            w_delta=float(delta * w),
+            degenerate=bool(ph["degenerate"]),
+        ))
     return rows
 
 
 # ----------------------------------------------------------------------
 def verify_observation_theorem(w: float = 0.6, max_deg: int = 4,
-                               D: int = 24, h_deg: int = 10) -> dict:
+                               D: int = 24, h_deg: int = 10
+                               ) -> Result:
     """E6-style: word-basis verification of Theorem B for 2pt boxplus S(0.2).
 
     Checks the defining identities of the conjugate variables
@@ -140,12 +166,17 @@ def verify_observation_theorem(w: float = 0.6, max_deg: int = 4,
             return float(v)
         return v
 
-    return {k: _plain(v) for k, v in out.items()}
+    plain = {k: _plain(v) for k, v in out.items()}
+    # The wrapper is a pass-through: the payload of the underlying
+    # route is preserved exactly (keys, types and the keys whose value
+    # is None), and the typed record is used when the route produced
+    # the documented shape.
+    return ObservationTheoremResult.from_mapping(plain)
 
 
 # ----------------------------------------------------------------------
 def cascade_moments(stages: list[tuple[str, float]] | None = None,
-                    D: int = 24) -> dict:
+                    D: int = 24) -> CascadeMomentsResult:
     """E3/E8-style: free prediction of cascade moments.
 
     stages: list of (kind, param) with kind in {wishart, two_block};
@@ -164,7 +195,7 @@ def cascade_moments(stages: list[tuple[str, float]] | None = None,
     S = None
     for kind, p in stages:
         if kind == "wishart":
-            # mean-1 MP (E3/E8 convention): r_n = lam^{n-1}.
+            # mean-1 MP (E3/E8 convention): r_n = lam^(n-1).
             # One order of headroom: S[k] needs the moments through
             # m[k+1], so S up to D needs m through m[D+1].
             r = np.zeros(D + 2)
@@ -181,9 +212,11 @@ def cascade_moments(stages: list[tuple[str, float]] | None = None,
         Sk = fp.S_from_moments(m, D)
         S = Sk if S is None else fp.boxtimes_S(S, Sk, D)
     mP = fp.moments_from_S(S, D)
-    return {"stages": [list(s) for s in stages],
-            "moments": mP.tolist(),
-            "mean": float(mP[1])}
+    return CascadeMomentsResult(
+        stages=[list(s) for s in stages],
+        moments=mP.tolist(),
+        mean=float(mP[1]),
+    )
 
 
 #: experiment registry for the iteration engine

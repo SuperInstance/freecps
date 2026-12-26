@@ -108,6 +108,10 @@ class Claims:
     # -- persistence --------------------------------------------------
     def save(self, path: str | None = None):
         path = path or self.path
+        if path is None:
+            raise ValueError(
+                "no path to save the claims registry to: pass a path "
+                "or construct the registry with one")
         with open(path, "w") as f:
             json.dump([c.to_dict() for c in self.claims], f, indent=2)
 

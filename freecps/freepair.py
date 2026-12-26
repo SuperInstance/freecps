@@ -26,18 +26,26 @@ up to a given degree, where
     (tau (x) tau)(d_i W) = sum_{k: W[k]=i} tau(W[..k-1]) * tau(rev(W[k+1..])).
 """
 
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from typing import Any
+
 import numpy as np
+from numpy.typing import NDArray
 
 from .freeprob import chebyshev_phi_star, moments_from_cumulants
 
 # rS for a STANDARD semicircle (variance 1): r2 = 1
-R_S = {2: 1.0}
+R_S: dict[int, float] = {2: 1.0}
 
 
 # ----------------------------------------------------------------------
 # free-pair word moments
 # ----------------------------------------------------------------------
-def tau_word(word, rX, max_deg=24):
+def tau_word(word: Sequence[str],
+             rX: dict[int, float] | Sequence[float] | NDArray[np.float64],
+             max_deg: int = 24) -> float:
     """tau(word) for word = tuple of 'x'/'s'; (X, S) free; S standard.
 
     rX: dict/array of free cumulants of X (rX[n]); mixed cumulants vanish.
@@ -58,9 +66,9 @@ def tau_word(word, rX, max_deg=24):
     arr = _dict_to_arr(rX, D1)
     mx = moments_from_cumulants(arr, D1)
     ms = _semicircle_moments(D1)
-    memo = {}
+    memo: dict[tuple[int, int], float] = {}
 
-    def tau_seg(i, j):
+    def tau_seg(i: int, j: int) -> float:
         if j < i:
             return 1.0
         key = (i, j)
@@ -97,7 +105,7 @@ def tau_word(word, rX, max_deg=24):
     return tau_seg(0, m - 1)
 
 
-def _semicircle_moments(D):
+def _semicircle_moments(D: int) -> NDArray[np.float64]:
     """moments of the standard semicircle (variance 1)."""
     m = np.zeros(D + 1)
     m[0] = 1.0
@@ -109,7 +117,8 @@ def _semicircle_moments(D):
     return m
 
 
-def _as_dict(r):
+def _as_dict(r: dict[int, float] | Sequence[float]
+             | NDArray[np.float64]) -> dict[int, float]:
     if isinstance(r, dict):
         return r
     return {n: float(r[n]) for n in range(1, len(r)) if r[n] != 0.0}
@@ -118,7 +127,8 @@ def _as_dict(r):
 # ----------------------------------------------------------------------
 # observation-pair words: letters 'x', 'y'  with  Y = X + sqrt(w) S
 # ----------------------------------------------------------------------
-def expand_xy(word, w):
+def expand_xy(word: Sequence[str], w: float
+              ) -> Iterator[tuple[float, tuple[str, ...]]]:
     """Yield (coeff, xs-word) over the 2^{#y} expansions of y-letters."""
     if any(c not in ('x', 'y') for c in word):
         raise ValueError("observation word letters must be 'x' or 'y'")
@@ -142,7 +152,9 @@ def expand_xy(word, w):
         yield coeff, tuple(out)
 
 
-def tau_word_xy(word_xy, w, rX):
+def tau_word_xy(word_xy: Sequence[str], w: float,
+                rX: dict[int, float] | Sequence[float]
+                | NDArray[np.float64]) -> float:
     """tau of a word in (X, Y = X + sqrt(w) S)."""
     return sum(c * tau_word(ws, rX) for c, ws in expand_xy(word_xy, w))
 
@@ -150,7 +162,11 @@ def tau_word_xy(word_xy, w, rX):
 # ----------------------------------------------------------------------
 # one-variable conjugate variable h(X) as monomial coefficients
 # ----------------------------------------------------------------------
-def h_monomial_coefficients(rX, halfwidth, D=24, DVAL=20, h_deg=None):
+def h_monomial_coefficients(
+        rX: dict[int, float] | Sequence[float] | NDArray[np.float64],
+        halfwidth: float, D: int = 24, DVAL: int = 20,
+        h_deg: int | None = None,
+) -> tuple[NDArray[np.float64], float, float, dict[str, Any], float]:
     """h(x) = sum_j H[j] x^j from the one-variable Phi* machinery.
 
     If h_deg is given, H is truncated to degree h_deg; the dropped Phi*
@@ -169,7 +185,7 @@ def h_monomial_coefficients(rX, halfwidth, D=24, DVAL=20, h_deg=None):
     # word-moment recursion).
     total_phi = ph['partial'][-1] if len(ph['partial']) else 1.0
 
-    def _deg(q):
+    def _deg(q: NDArray[np.float64]) -> int:
         nz = np.nonzero(q)[0]
         return int(nz[-1]) if len(nz) else 0
 
@@ -192,7 +208,8 @@ def h_monomial_coefficients(rX, halfwidth, D=24, DVAL=20, h_deg=None):
     return H, val, var, ph, dropped
 
 
-def _dict_to_arr(r, D):
+def _dict_to_arr(r: dict[int, float] | Sequence[float]
+                 | NDArray[np.float64], D: int) -> NDArray[np.float64]:
     if not isinstance(r, dict):
         r = {n: float(r[n]) for n in range(len(r)) if r[n] != 0.0}
     arr = np.zeros(D + 1)
@@ -202,7 +219,9 @@ def _dict_to_arr(r, D):
     return arr
 
 
-def tau_h_times_word(H, word_xs, rX):
+def tau_h_times_word(H: NDArray[np.float64], word_xs: Sequence[str],
+                     rX: dict[int, float] | Sequence[float]
+                     | NDArray[np.float64]) -> float:
     """tau( h(X) * word ) with h(X)=sum_j H[j] x^j, word over {x,s}."""
     total = 0.0
     for j in range(len(H)):
@@ -212,7 +231,9 @@ def tau_h_times_word(H, word_xs, rX):
 # ----------------------------------------------------------------------
 # the (tau (x) tau)( d_i W ) functional on (x,y)-words
 # ----------------------------------------------------------------------
-def A_pair(word_xy, w, rX, letter):
+def A_pair(word_xy: Sequence[str], w: float,
+           rX: dict[int, float] | Sequence[float] | NDArray[np.float64],
+           letter: str) -> float:
     """(tau (x) tau)( d_letter W ) for W a word in (x, y).
 
     d_i W = sum_{k: W[k]=i}  W[..k-1] (x) reverse(W[k+1..])
@@ -236,8 +257,10 @@ def A_pair(word_xy, w, rX, letter):
 # ----------------------------------------------------------------------
 # Theorem B verifier
 # ----------------------------------------------------------------------
-def verify_observation_theorem(rX, halfwidth, w, max_deg=6, D=24,
-                               h_deg=None):
+def verify_observation_theorem(
+        rX: dict[int, float] | Sequence[float] | NDArray[np.float64],
+        halfwidth: float, w: float, max_deg: int = 6, D: int = 24,
+        h_deg: int | None = None) -> dict[str, Any]:
     """Check for all words W in (x,y) with 1 <= #x, #y, |W| <= max_deg:
 
         tau(eta_X * W)  ==  A_pair(W, 'x')

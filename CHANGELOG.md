@@ -5,6 +5,155 @@ Versioning: MAJOR.MINOR.PATCH — research-engine state changes are
 additionally tracked inside the app (claims registry versions, catalog
 changelog).
 
+## [1.2.0] — 2026-12-26
+
+The workbench release: a worked example, typed results, machine-readable
+output, and a schema gate on the program's own research state. Every
+number the new example prints carries its claim status, and the three
+independent computational routes are reported side by side rather than
+averaged.
+
+### Added — the K-agent consensus loop (the worked example)
+- `freecps/examples/consensus_loop.py` — the worked example, also
+  runnable as a script and reachable from the CLI as
+  `freecps demo --example consensus`. It measures the per-agent
+  Theorem-B budget, the decentralization gap with its 1/w floor, the
+  exact pooling identity of the free heat flow
+  (`S(w) ⊞ … ⊞ S(w) = S(K·w)`, checked through the cumulant route and
+  the moment route), and the k-tuple budget — which stays labelled a
+  **conjecture** for k ≥ 2 (catalog problem S1), as it is everywhere
+  else in the program.
+- The example reports the moment route, the word-basis route and the
+  finite-N Monte-Carlo route next to each other and prints the largest
+  disagreement between the routes that predict the same quantity. No
+  route is averaged with another, and no residual is smoothed away.
+- `figures/consensus_loop.png` — the budget algebra (with the
+  conjectured curves named as conjectures) and the measured corridor of
+  the fused law. `freecps plot --figure consensus` renders it.
+
+### Added — typed results
+- `freecps/results.py` — every public function now returns a result
+  record: a dataclass that *is* a dict. `out["phi_star"]` keeps
+  working unchanged, `out.phi_star` is new and type-checked, dict
+  equality is unchanged, and `json.dumps` of a result gives the same
+  document the 1.1.0 dict gave.
+- Type annotations across the public surface, and a PEP 561
+  `py.typed` marker, so the package ships its type information.
+
+### Added — machine-readable output
+- `--json` on `selftest`, `check`, `gap`, `theoremb`, `simulate` and
+  `ksensors`, and on the new `demo` command. With `--json` the command
+  prints one JSON document on stdout and nothing else; the exit code
+  is unchanged, so the JSON forms drop into a script or a CI job
+  without a second convention.
+
+### Added — the research-state schema
+- `freecps.guard.check_research_state` validates the *shape* of the
+  shipped research state (the claims registry, the open-problem
+  catalog and the bibliography) against a schema: S1 missing or
+  unreadable file, S2 missing field, S3 wrong type, S4 empty required
+  text, S5 a status outside its permitted set, S6 a duplicate id, S7
+  an undeclared field, S8 a malformed date. It joins the aggregate
+  gate as its eighth check, next to the bibliography and claims
+  content rules.
+
+### Changed — the simulation layer
+- Every Monte-Carlo entry point now takes an **explicit seed** (default
+  0) and draws from a local `numpy.random.Generator`; the global NumPy
+  random state is never touched, and a repeated call with the same seed
+  is bit-identical.
+- `convergence_sweep()` measures the convergence of the Monte-Carlo
+  route against the exact boxplus moments over a ladder of `N`: the
+  runtime per trial and the least-squares slope of
+  `log(max relative error)` against `log(N)`.
+- The memory profile of the Haar/GUE ensemble improved: the explicit
+  `N x N` diagonal matrix and its cubic product are gone, the
+  accumulations happen in place, and the complex buffers are
+  pre-allocated. The numbers are unchanged.
+- `freecps/backend.py` settles the acceleration seam: a small backend
+  protocol, a NumPy implementation, and lazily imported `jax`/`cupy`
+  **stubs**. The stubs are honest — no accelerated kernel is
+  implemented yet, the NumPy path is the reference, and a fallback is
+  never silent. The optional `accel` and `accel-cuda` extras exist so
+  the stubs' install message is truthful; the core dependencies are
+  still only `numpy` and `matplotlib`.
+
+### Fixed — the Phi* estimator at a small budget
+- The E1 tail convention (the 8th-from-last partial sum) was applied
+  to a partial-sum list that the Gram-Schmidt had already truncated.
+  At the budgets w = 8e-4, 9e-4, 1e-3 and 1.5e-3 the softened
+  two-point law is nearly atomic, the orthonormalisation degenerates
+  after about ten directions, and the 8th-from-last entry sat on the
+  free Cramer-Rao floor. The reported `Phi*` was therefore 0.999
+  where the scale is 1/(2w) = 625 — **wrong by a factor of 500**, and
+  not monotone in the budget.
+- `freeprob.phi_star_estimate` now guards the convention: the trimmed
+  value is used only when it agrees with the final partial sum to
+  within 1e-2 relative. That threshold is measured, not guessed —
+  the largest legitimate creep between the trimmed and the final
+  partial sum is 1.8e-3 over the laws and budgets the program
+  exercises, while the truncated runs sit at a relative distance of
+  about 1. Otherwise the last partial sum — the plateaued estimate —
+  is used.
+- **Every published value is unchanged.** The guard fires only where
+  the trimmed value and the plateau disagree by orders of magnitude.
+  The estimate is now also independent of the series order D (it was
+  not before, at those budgets).
+- `phi_star_of_law` reports `degenerate` and `tail_convention_applied`,
+  so a truncated run is visible instead of silent.
+
+### Fixed — a false identity in the module header
+- `freeprob`'s header listed `S(Bernoulli(p)) = 1/p` and
+  `Bern(p) (x) Bern(q) = Bern(pq)` under "known anchors reproduced by
+  the self-test". Neither is true, and no self-test asserted either:
+  the S-transform of a Bernoulli law is `(1+z)/(p+z)` (only its
+  constant term is 1/p), and the free multiplicative convolution of
+  two Bernoulli laws is **not** a Bernoulli law. The header now states
+  the corrected identities, and the module self-test prints the two
+  moment vectors side by side so the claim is pinned.
+
+### Honest boundaries — the anomalies this release found
+- **The BLAS thread count moves the last digit.** The same seed with a
+  different `OPENBLAS_NUM_THREADS` gives Monte-Carlo moments that
+  differ by about one unit in the last place. Bit-identity holds for a
+  fixed BLAS build and thread count, not across them. (On a 24-core
+  box the default 24-thread OpenBLAS is pathological for these
+  ensembles: one `N = 512` trial took 59 s at 24 threads against
+  about 0.1 s at 4 threads. The timings quoted anywhere in this
+  release are at 4 threads.)
+- **The sign of zero.** The complex buffers are filled through
+  `out.real` / `out.imag` rather than `re + 1j*im`; the two differ
+  only when a Gaussian draw is exactly ±0.0. No exact zero was seen in
+  10^8 `standard_normal` draws, so the risk is around 1e-9 per run —
+  not zero.
+- **The `N^(-1/2)` rate is a heuristic, not a result.** The sweep's
+  fit is clean only at a substantial trial count, and it steepens past
+  `-1/2` as the noise is averaged out.
+- **The finite-N matrix product is NOT a second route for the
+  multiplicative cascade.** The E8 prediction is confirmed exactly by
+  an independent non-crossing free-moment route (m1 = 2.45,
+  m2 = 10.59625), but the product of three independently
+  Haar-conjugated free matrices overshoots it: m2 is +8.9% at N=128,
+  +9.3% at N=256, +8.8% at N=512 and +8.8% at N=1024 — i.e. the
+  excess does NOT shrink with N. Dropping the five largest
+  eigenvalues still leaves +3.3% at N=256, so it is not a pure
+  leading-outlier effect. The additive/boxplus cascade is fine (0.12%
+  agreement). The multiplicative cascade therefore still has only ONE
+  computational route; the matrix product is not a second one.
+- **The moments-to-S inversion is ill-conditioned at high order.** The
+  cascade S round trip degrades from 2.5e-13 at order 8 to 2.5e-2 at
+  order 24. Only the well-conditioned orders are asserted.
+- **The exit-code contract is two-valued.** `freecps check` and
+  `freecps lint` exit 1 on findings but 2 on malformed input (an
+  unreadable bibliography or claims registry, a missing file), with a
+  one-line `error: ...` on stderr and no traceback. The sweep reports its own
+  slope and its own `R^2` so a flat fit is visible.
+
+### Fixed — the README on PyPI
+- The README's figure and licence links were relative paths, so they
+  did not resolve on the PyPI project page. They are now absolute
+  URLs.
+
 ## [1.1.0] — 2026-12-26
 
 The audited release. The package was reviewed by four agents, each

@@ -315,10 +315,11 @@ class TestIterationEngine:
 # the plotting layer's documented contract
 # ======================================================================
 class TestPlottingContract:
-    def test_module_exports_exactly_the_four_documented_figures(self):
+    def test_module_exports_exactly_the_documented_figures(self):
         assert sorted(plotting.__all__) == sorted([
             "plot_phi_convergence", "plot_gap_curve",
-            "plot_dissipation_corridor", "plot_theory_vs_simulation"])
+            "plot_dissipation_corridor", "plot_theory_vs_simulation",
+            "plot_consensus_loop"])
 
     def test_empty_grid_does_not_raise(self, tmp_path):
         """The module docstring: never raises on an empty grid."""

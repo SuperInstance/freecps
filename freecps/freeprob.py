@@ -17,18 +17,30 @@ Known anchors reproduced by the self-test:
     Phi*(semicircle(v)) = 1/v (exactly, at every order)
     arcsine-centered: A(p) = p(1/2)-p(-1/2)  -> unbounded -> no c.v.
     two-point(+-1): Gram degenerates (atomic) -> no c.v.
-    S(Bernoulli(p)) = 1/p ; Bern(p) (x) Bern(q) = Bern(pq)
     S(MP(lambda)) = 1/(1+lambda z)
+
+One identity of this header was wrong and is corrected in 1.2.0 (it
+used to sit in the anchor list above, and no self-test asserted it):
+    S(Bernoulli(p))(z) = (1+z)/(p+z) -- only its constant term is 1/p
+    The free multiplicative convolution of two Bernoulli laws is NOT a
+    Bernoulli law: Bern(p) (x) Bern(q) != Bern(pq).  The self-test
+    below prints the two moment vectors side by side.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 
 # ======================================================================
 # power-series machinery
 # ======================================================================
-def ser_mul(a, b, D):
+def ser_mul(a: NDArray[np.float64], b: NDArray[np.float64],
+            D: int) -> NDArray[np.float64]:
     out = np.zeros(D + 1)
     for i in range(min(len(a), D + 1)):
         hi = min(len(b), D + 1 - i)
@@ -38,7 +50,8 @@ def ser_mul(a, b, D):
     return out
 
 
-def ser_compose(a, b, D):
+def ser_compose(a: NDArray[np.float64], b: NDArray[np.float64],
+                D: int) -> NDArray[np.float64]:
     """a(b(z)) with b[0] = 0 (Horner)."""
     K = min(len(a) - 1, D)
     acc = np.zeros(D + 1)
@@ -49,7 +62,7 @@ def ser_compose(a, b, D):
     return acc
 
 
-def ser_revert(b, D):
+def ser_revert(b: NDArray[np.float64], D: int) -> NDArray[np.float64]:
     """Inverse of b (b[0]=0, b[1]!=0)."""
     if not np.all(np.isfinite(b)):
         raise ValueError("ser_revert: b must contain only finite coefficients")
@@ -66,7 +79,8 @@ def ser_revert(b, D):
     return chi
 
 
-def moments_from_cumulants(r, D):
+def moments_from_cumulants(r: Sequence[float] | NDArray[np.float64],
+                            D: int) -> NDArray[np.float64]:
     """M(z) = 1 + z M(z) R(z M(z)); r ORDER-indexed (r[n] = r_n)."""
     R = np.zeros(D + 1)
     for n in range(1, min(len(r), D + 2)):
@@ -89,7 +103,8 @@ def moments_from_cumulants(r, D):
     raise RuntimeError("moments_from_cumulants: fixed-point iteration did not converge")
 
 
-def cumulants_from_moments(m, D):
+def cumulants_from_moments(m: Sequence[float] | NDArray[np.float64],
+                            D: int) -> NDArray[np.float64]:
     """R from M: R(zM(z)) = (M-1)/(zM); revert w = zM(z). r ORDER-indexed."""
     src = np.asarray(m, dtype=float)
     if src.ndim != 1 or len(src) == 0:
@@ -119,7 +134,8 @@ def cumulants_from_moments(m, D):
     return r
 
 
-def A_functional_monos(m, D):
+def A_functional_monos(m: NDArray[np.float64],
+                       D: int) -> NDArray[np.float64]:
     """A_j = sum_{k=0}^{j-1} m_k m_{j-1-k} (A_0 = 0)."""
     A = np.zeros(D + 1)
     for j in range(1, D + 1):
@@ -130,13 +146,14 @@ def A_functional_monos(m, D):
 # ======================================================================
 # Phi* estimator for symmetric laws
 # ======================================================================
-def _shift_mul(a):
+def _shift_mul(a: NDArray[np.float64]) -> NDArray[np.float64]:
     out = np.zeros(len(a) + 1)
     out[1:] = a
     return out
 
 
-def _inner(p, q, ms, D):
+def _inner(p: NDArray[np.float64], q: NDArray[np.float64],
+           ms: NDArray[np.float64], D: int) -> float:
     s = 0.0
     for i in range(len(p)):
         if abs(p[i]) < 1e-300:
@@ -148,7 +165,9 @@ def _inner(p, q, ms, D):
     return s
 
 
-def chebyshev_phi_star(m, halfwidth, D, n_init=None):
+def chebyshev_phi_star(m: Sequence[float] | NDArray[np.float64],
+                       halfwidth: float, D: int,
+                       n_init: int | None = None) -> dict[str, Any]:
     """Phi* partial sums for a symmetric law with moments m (m[0]=1).
 
     Basis: Chebyshev polynomials T_n(x/halfwidth) (well conditioned on the
@@ -201,7 +220,71 @@ def chebyshev_phi_star(m, halfwidth, D, n_init=None):
                 D=D, n_ops=len(Q))
 
 
-def h_curve_from_phi(phi, xs):
+def phi_star_estimate(partial, tail: int = 8, rel_tol: float = 1e-2):
+    """The E1 tail convention, guarded against a truncated run.
+
+    The convention of E1 reads the 8th-from-last partial sum: the last
+    few directions of the Gram-Schmidt are unreliable, so their
+    contribution is trimmed as burn-in.
+
+    The convention presupposes that the run reached its plateau.  When
+    the orthonormalisation degenerates early -- the law is nearly
+    atomic, so the Gram-Schmidt runs out of usable directions -- the
+    partial-sum list can be short, and the 8th-from-last entry may
+    then sit far BELOW the plateau: for the softened two-point law at
+    a budget of 1e-3 it sits on the free Cramer-Rao floor while the
+    plateau is two orders of magnitude higher.  Applying the
+    convention to such a list returns a number that is wrong by
+    orders of magnitude, and it is wrong *silently*.
+
+    This helper therefore checks that the trimmed value and the final
+    value agree to within ``rel_tol`` (relative).  When they do, the
+    convention is applied and the value is exactly the one the
+    unguarded convention would have given.  When they do not, the run
+    never reached its plateau inside the trimmed window, so the LAST
+    partial sum -- the plateaued estimate -- is returned instead, and
+    the second return value says the convention was not applied.
+
+    The threshold is measured, not guessed: over the laws and budgets
+    the program exercises, the largest legitimate creep between the
+    trimmed and the final partial sum is 1.8e-3 (the softened
+    two-point law at a budget of 0.5), while the truncated runs sit
+    at a relative distance of about 1.  ``rel_tol = 1e-2`` separates
+    the two populations with more than a factor of five on either
+    side.
+
+    Parameters
+    ----------
+    partial : sequence of float
+        The partial sums of Phi*, in order.
+    tail : int
+        The E1 burn-in width: the ``tail``-th partial sum from the
+        end is the estimate (8 in E1).
+    rel_tol : float
+        The relative agreement required between the trimmed value and
+        the final value for the convention to be applied.
+
+    Returns
+    -------
+    (value, tail_convention_applied) : (float, bool)
+    """
+    partial = np.asarray(partial, dtype=float)
+    if partial.size == 0:
+        return float("nan"), False
+    last = float(partial[-1])
+    if partial.size <= tail:
+        return last, False
+    trimmed = float(partial[-tail])
+    if last == 0.0:
+        return trimmed, True
+    if abs(trimmed - last) / abs(last) > rel_tol:
+        return last, False
+    return trimmed, True
+
+
+def h_curve_from_phi(phi: dict[str, Any],
+                     xs: Sequence[float] | NDArray[np.float64]
+                     ) -> NDArray[np.float64]:
     """Free score function h(x) = sum_n A(q_n) q_n(x)."""
     h = np.zeros_like(np.asarray(xs, dtype=float))
     for n, q in enumerate(phi['Q']):
@@ -215,7 +298,7 @@ def h_curve_from_phi(phi, xs):
 # ======================================================================
 # laws (symmetric ones with analytic support halfwidths)
 # ======================================================================
-def semicircle_cumulants(v, D):
+def semicircle_cumulants(v: float, D: int) -> NDArray[np.float64]:
     v = float(v)
     if not np.isfinite(v) or v < 0.0:
         raise ValueError("v must be finite and nonnegative")
@@ -225,11 +308,11 @@ def semicircle_cumulants(v, D):
     return r
 
 
-def two_point_halfwidth(a):
+def two_point_halfwidth(a: float) -> float:
     return abs(a)
 
 
-def two_point_moments(a, D):
+def two_point_moments(a: float, D: int) -> NDArray[np.float64]:
     m = np.zeros(D + 1)
     m[0] = 1.0
     for n in range(2, D + 1, 2):
@@ -237,7 +320,7 @@ def two_point_moments(a, D):
     return m
 
 
-def arcsine_centered_moments(c, D):
+def arcsine_centered_moments(c: float, D: int) -> NDArray[np.float64]:
     """arcsine on (-c, c): mu_{2n} = C(2n,n) (c^2/4)^n, odd = 0.
 
     (CENTRAL binomial — NOT Catalan; Catalan gives the semicircle.)
@@ -253,7 +336,7 @@ def arcsine_centered_moments(c, D):
     return m
 
 
-def law_semicircle_moments(v, D):
+def law_semicircle_moments(v: float, D: int) -> NDArray[np.float64]:
     v = float(v)
     if not np.isfinite(v) or v < 0.0:
         raise ValueError("v must be finite and nonnegative")
@@ -267,7 +350,7 @@ def law_semicircle_moments(v, D):
     return m
 
 
-def boxplus_cumulants(*rs):
+def boxplus_cumulants(*rs: NDArray[np.float64]) -> NDArray[np.float64]:
     D = max(len(r) for r in rs) - 1
     out = np.zeros(D + 1)
     for r in rs:
@@ -275,7 +358,8 @@ def boxplus_cumulants(*rs):
     return out
 
 
-def mp_cumulants(lam, D, alpha=1.0):
+def mp_cumulants(lam: float, D: int,
+                alpha: float = 1.0) -> NDArray[np.float64]:
     r = np.zeros(D + 1)
     for n in range(1, D + 1):
         r[n] = lam * alpha ** (n - 1)
@@ -285,7 +369,8 @@ def mp_cumulants(lam, D, alpha=1.0):
 # ======================================================================
 # S-transform machinery
 # ======================================================================
-def S_from_moments(m, D):
+def S_from_moments(m: Sequence[float] | NDArray[np.float64],
+                   D: int) -> NDArray[np.float64]:
     """S-transform of the law with moments m, up to coefficient D.
 
     The definition used here is S(z) = (1+z)/z * chi(z) with
@@ -313,7 +398,8 @@ def S_from_moments(m, D):
     return S
 
 
-def moments_from_S(S, D):
+def moments_from_S(S: Sequence[float] | NDArray[np.float64],
+                   D: int) -> NDArray[np.float64]:
     inv = np.zeros(D + 2)
     for k in range(D + 2):
         inv[k] = (-1.0) ** k
@@ -327,7 +413,9 @@ def moments_from_S(S, D):
     return m
 
 
-def boxtimes_S(S1, S2, D):
+def boxtimes_S(S1: Sequence[float] | NDArray[np.float64],
+               S2: Sequence[float] | NDArray[np.float64],
+               D: int) -> NDArray[np.float64]:
     """Multiplicative free convolution: S-transforms multiply as POWER SERIES
     (Cauchy product), not elementwise."""
     return ser_mul(np.asarray(S1, dtype=float), np.asarray(S2, dtype=float), D)
@@ -336,7 +424,7 @@ def boxtimes_S(S1, S2, D):
 # ======================================================================
 # Cauchy transforms & Biane subordination (for density curves only)
 # ======================================================================
-def _sqrt_zbranch(z, c):
+def _sqrt_zbranch(z: complex, c: float) -> complex:
     """sqrt(z^2 - c) with the branch ~ +z at infinity (correct Stieltjes
     boundary values from the upper half plane)."""
     z = complex(z)
@@ -346,31 +434,32 @@ def _sqrt_zbranch(z, c):
     return s
 
 
-def G_semicircle(v):
+def G_semicircle(v: float) -> Callable[[complex], complex]:
     v = float(v)
     if not np.isfinite(v) or v < 0.0:
         raise ValueError("v must be finite and nonnegative")
     if v == 0.0:
         return lambda z: 1.0 / complex(z)
 
-    def G(z):
+    def G(z: complex) -> complex:
         return (complex(z) - _sqrt_zbranch(z, 4.0 * v)) / (2.0 * v)
     return G
 
 
-def G_two_point(a):
-    def G(z):
+def G_two_point(a: float) -> Callable[[complex], complex]:
+    def G(z: complex) -> complex:
         return complex(z) / (complex(z) ** 2 - a * a)
     return G
 
 
-def biane_compose(G_mu, w):
+def biane_compose(G_mu: Callable[[complex], complex],
+                  w: float) -> Callable[[complex], complex]:
     """G of mu (boxplus) semicircle(w): G(z) = G_mu(z - w G(z))."""
     w = float(w)
     if not np.isfinite(w) or w < 0.0:
         raise ValueError("w must be finite and nonnegative")
 
-    def G(z):
+    def G(z: complex) -> complex:
         z = complex(z)
         g = G_mu(z)
         for _ in range(800):
@@ -387,7 +476,9 @@ def biane_compose(G_mu, w):
     return G
 
 
-def density_curve(G, xs, eps):
+def density_curve(G: Callable[[complex], complex],
+                  xs: NDArray[np.float64],
+                  eps: float) -> NDArray[np.float64]:
     eps = float(eps)
     if not np.isfinite(eps) or eps <= 0.0:
         raise ValueError("eps must be finite and positive")
@@ -489,6 +580,22 @@ if __name__ == "__main__":
     got = np.array([sum(S_b[k] * zc[i] ** k for k in range(10)) for i in range(4)])
     print("[C] S(Bern 0.5) = (1+z)/(0.5+z):",
           "OK" if np.allclose(got, pred, atol=1e-8) else "FAIL")
+    #    (c2) the free multiplicative convolution of two Bernoulli laws
+    #         is NOT a Bernoulli law (the corrected 1.2.0 identity):
+    #         Bern(p) (x) Bern(q) != Bern(pq).  The moments agree only
+    #         in their first order.
+    m_p = np.ones(D + 2) * 0.3
+    m_p[0] = 1.0
+    m_q = np.ones(D + 2) * 0.7
+    m_q[0] = 1.0
+    m_pq = np.ones(D + 2) * 0.21
+    m_pq[0] = 1.0
+    m_prod = moments_from_S(
+        boxtimes_S(S_from_moments(m_p, D), S_from_moments(m_q, D), D), D)
+    print("[C] Bern(0.3) (x) Bern(0.7) is not Bern(0.21):",
+          "OK" if not np.allclose(m_prod[1:6], m_pq[1:6], atol=1e-8)
+          else "FAIL",
+          np.round(m_prod[1:5], 6), "vs", np.round(m_pq[1:5], 6))
 
     # 8. Biane density: two-point(+-1) boxplus S(0.5): mass + moment check
     #    against cumulant route (low orders, tight analytic window)
