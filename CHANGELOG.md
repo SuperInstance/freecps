@@ -57,6 +57,27 @@ averaged.
   gate as its eighth check, next to the bibliography and claims
   content rules.
 
+### Changed — the simulation layer
+- Every Monte-Carlo entry point now takes an **explicit seed** (default
+  0) and draws from a local `numpy.random.Generator`; the global NumPy
+  random state is never touched, and a repeated call with the same seed
+  is bit-identical.
+- `convergence_sweep()` measures the convergence of the Monte-Carlo
+  route against the exact boxplus moments over a ladder of `N`: the
+  runtime per trial and the least-squares slope of
+  `log(max relative error)` against `log(N)`.
+- The memory profile of the Haar/GUE ensemble improved: the explicit
+  `N x N` diagonal matrix and its cubic product are gone, the
+  accumulations happen in place, and the complex buffers are
+  pre-allocated. The numbers are unchanged.
+- `freecps/backend.py` settles the acceleration seam: a small backend
+  protocol, a NumPy implementation, and lazily imported `jax`/`cupy`
+  **stubs**. The stubs are honest — no accelerated kernel is
+  implemented yet, the NumPy path is the reference, and a fallback is
+  never silent. The optional `accel` and `accel-cuda` extras exist so
+  the stubs' install message is truthful; the core dependencies are
+  still only `numpy` and `matplotlib`.
+
 ### Fixed — the README on PyPI
 - The README's figure and licence links were relative paths, so they
   did not resolve on the PyPI project page. They are now absolute

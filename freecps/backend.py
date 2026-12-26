@@ -199,10 +199,15 @@ class JaxBackend(_StubBackend):
 
 
 class CupyBackend(_StubBackend):
-    """Stub for the CuPy backend (optional 'accel' extra)."""
+    """Stub for the CuPy backend (optional 'accel-cuda' extra).
+
+    CuPy needs a CUDA-capable platform, so it has its own extra:
+    ``pip install 'freecps[accel-cuda]'``.
+    """
 
     name = "cupy"
     package = "cupy"
+    extra = "accel-cuda"
 
 
 # ======================================================================

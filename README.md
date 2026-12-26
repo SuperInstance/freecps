@@ -89,6 +89,7 @@ freecps check --json                      # the eight gate checks
 freecps gap --w 0.5 1.0 --json            # the decentralization-gap table
 freecps theoremb --json                   # the word-basis residuals
 freecps simulate --N 512 --trials 10 --json
+freecps converge --Ns 128 256 512     # the convergence sweep
 freecps ksensors --json                   # the S1 conjecture explorer
 ```
 

@@ -234,13 +234,14 @@ def test_aggregate_guardrail_records_exceptions_and_runs_all_checks(monkeypatch)
     for name in ("_check_anchor_phi", "_check_anchor_cascade", "_check_anchor_gap"):
         monkeypatch.setattr(guard, name, lambda: (True, "ok"))
     for name in (
-        "_check_bibliography_file", "_check_claims_file", "_check_reports_file"
+        "_check_bibliography_file", "_check_claims_file",
+        "_check_research_state_file", "_check_reports_file"
     ):
         monkeypatch.setattr(guard, name, lambda _root: (True, "ok"))
 
     out = guard.aggregate_check()
     assert out["ok"] is False
-    assert len(out["checks"]) == 7
+    assert len(out["checks"]) == 8
     assert out["checks"][0] == {
         "name": "imports", "ok": False, "detail": "RuntimeError: boom"
     }

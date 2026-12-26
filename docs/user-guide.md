@@ -107,6 +107,52 @@ Independent Haar-conjugated ensembles are asymptotically free, so
 empirical moments of `A + B` converge to the boxplus prediction with
 no shared code or mathematics — the two-route rule (S3) in software.
 
+**Seeding.** Every Monte-Carlo entry point takes an explicit `seed`
+(default 0) and draws from a local `numpy.random.Generator`; the global
+NumPy random state is never touched. A repeated call with the same
+seed is bit-identical *under the same BLAS build and thread count* —
+a different OpenBLAS thread count moves the last digit or two of the
+result, which is a property of the linear algebra, not of the
+sampler.
+
+**The convergence sweep.** `freecps converge` measures how the
+finite-N error decays with `N`:
+
+```bash
+freecps converge --Ns 128 256 512 1024 --trials 10 --seed 0
+freecps converge --Ns 128 256 512 --trials 10 --json
+```
+
+```python
+from freecps.simulate import convergence_sweep
+
+report = convergence_sweep(Ns=(128, 256, 512), trials=10, seed=0)
+report.slope          # the fitted log-log decay slope
+report.r_squared      # how clean the fit is
+report.points         # per-N: max rel err, seconds, seconds per trial
+report.to_dict()      # plain JSON-serializable
+```
+
+The `N^(-1/2)` rate is a **heuristic target, not a result proved
+here**: the finite trial count adds a Monte-Carlo noise floor of order
+`trials^(-1/2)`, which flattens the measured slope at the large-`N`
+end. The sweep reports its own slope and its own `R^2`, so a flat
+fit is visible rather than hidden.
+
+**The backend seam.** `freecps.backend` fixes the interface an
+accelerated backend would implement. NumPy is the reference path; the
+`jax` and `cupy` backends are **stubs** — no accelerated kernel is
+implemented yet, and no speed-up is claimed. They are imported
+lazily, never at package import time, and a fallback to NumPy is
+always explicit (with a warning), never silent.
+
+```python
+from freecps.backend import available_backends, get_backend
+
+available_backends()      # ['numpy'] unless an optional package is installed
+get_backend("jax")        # BackendUnavailableError if jax is absent
+```
+
 **Convention pitfall, encoded on purpose:** `mp_cumulants(lam)`
 (r_n = λ, mean λ) is realized by the **M×M companion Wishart**
 `(1/M) X^H X`, *not* the N×N sample covariance `(1/M) X X^H` (which

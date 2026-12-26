@@ -48,6 +48,15 @@ def extend_registry() -> dict:
     from .. import control, simulate
     for name in ("boxplus_moments_mc", "mp_moments_mc"):
         EXPERIMENTS.setdefault(name, getattr(simulate, name))
+    # The convergence sweep is registered with a SHORT ladder: the
+    # iteration engine runs every experiment by default, and the full
+    # ladder (up to N = 1024) belongs to the CLI command.  The sweep
+    # returns a dataclass, so it is converted to a plain dict for the
+    # report renderer.
+    EXPERIMENTS.setdefault(
+        "convergence_sweep",
+        lambda: simulate.convergence_sweep(Ns=(64, 128, 256),
+                                            trials=4).to_dict())
     for name in ("dissipation_corridor", "consensus_margins",
                  "k_sensor_budget"):
         EXPERIMENTS.setdefault(name, getattr(control, name))

@@ -199,6 +199,43 @@ def cmd_simulate(args):
     return 0 if ok else 1
 
 
+def cmd_converge(args):
+    """The convergence sweep of the Monte-Carlo route.
+
+    Measures how the finite-N error of the boxplus experiment decays
+    with N: the runtime per trial and the least-squares slope of
+    log(max relative error) against log(N).  The expected N^(-1/2)
+    rate is a heuristic target, not a proved result, and the report
+    says so.
+    """
+    from .simulate import convergence_sweep
+    _require_positive("a", args.a)
+    _require_positive("w", args.w)
+    _require_positive("trials", args.trials)
+    _require_positive("kmax", args.kmax)
+    for n in args.Ns:
+        _require_positive("N", n)
+    report = convergence_sweep(a=args.a, w=args.w, Ns=tuple(args.Ns),
+                               trials=args.trials, seed=args.seed,
+                               kmax=args.kmax)
+    payload = report.to_dict()
+    if args.json:
+        payload["command"] = "converge"
+        print(json.dumps(payload, indent=2, default=str))
+        return 0
+    print(f"{payload['law']}: a = {payload['a']:g}, w = {payload['w']:g}, "
+          f"trials = {payload['trials']:g}, seed = {payload['seed']:g}")
+    print(f"{'N':>7} {'max rel err':>14} {'s/trial':>10}")
+    for p in payload["points"]:
+        print(f"{p['N']:7d} {p['max_rel_err']:14.6e} "
+              f"{p['seconds_per_trial']:10.4f}")
+    print(f"\nfitted slope = {payload['slope']:.4f} "
+          f"(R^2 = {payload['r_squared']:.4f}); the heuristic target is "
+          f"{payload['expected_slope']:g}")
+    print(payload["note"])
+    return 0
+
+
 def cmd_corridor(args):
     from .control import dissipation_corridor
     _require_positive("v0", args.v0)
@@ -569,6 +606,19 @@ def main(argv=None):
     s.add_argument("--json", action="store_true",
                    help="emit a JSON document instead of the table")
     s.set_defaults(fn=cmd_simulate)
+
+    s = sub.add_parser("converge",
+                       help="convergence sweep of the Monte-Carlo route")
+    s.add_argument("--a", type=float, default=1.0)
+    s.add_argument("--w", type=float, default=0.2)
+    s.add_argument("--Ns", nargs="+", type=int,
+                   default=[128, 256, 512, 1024])
+    s.add_argument("--trials", type=int, default=10)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--kmax", type=int, default=6)
+    s.add_argument("--json", action="store_true",
+                   help="emit a JSON document instead of the report")
+    s.set_defaults(fn=cmd_converge)
 
     s = sub.add_parser("corridor",
                        help="dissipation corridor of the channel flow")

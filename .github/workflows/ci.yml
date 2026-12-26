@@ -46,6 +46,8 @@ jobs:
         run: freecps selftest
       - name: Aggregate gate
         run: freecps check
+      - name: The worked example
+        run: freecps demo --example consensus --no-figure
       - name: Quickstart tour
         run: python scripts/quickstart.py
 

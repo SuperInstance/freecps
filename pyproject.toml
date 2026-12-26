@@ -38,6 +38,13 @@ Changelog = "https://github.com/SuperInstance/freecps/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest", "pillow", "ruff"]
+# The accelerated Monte-Carlo backends are STUBS in 1.2.0: the seam is
+# settled, no accelerated kernel is implemented yet, and the NumPy path
+# is the reference implementation.  The extras exist so that the
+# stubs' "install the extra" message is truthful.  cupy needs a
+# CUDA-capable platform, so it has its own extra.
+accel = ["jax"]
+accel-cuda = ["cupy"]
 
 [project.scripts]
 freecps = "freecps.cli:main"
