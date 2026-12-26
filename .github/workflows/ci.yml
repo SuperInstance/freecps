@@ -5,6 +5,10 @@ on:
     branches: [ '**' ]
   pull_request:
     branches: [ '**' ]
+  # The merge queue builds a temporary merge_group branch and waits for the
+  # required checks to report on it before it merges. Without this trigger
+  # the queue would wait forever for a check that never arrives.
+  merge_group:
 
 jobs:
   lint:
