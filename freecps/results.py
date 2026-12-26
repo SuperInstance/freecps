@@ -55,7 +55,7 @@ own.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
-from typing import Any
+from typing import Any, cast
 
 __all__ = [
     "CascadeMomentsResult",
@@ -86,12 +86,12 @@ class Result(dict):
     #: fields dropped from the payload when their value is None; a
     #: record that must reproduce a 1.1.0 payload exactly overrides
     #: this (see PhiStarResult).
-    _omitted_when_none = frozenset()
+    _omitted_when_none: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         payload: dict[str, Any] = {}
         omitted = type(self)._omitted_when_none
-        for f in fields(self):
+        for f in fields(cast(Any, self)):
             if not f.init:
                 continue
             value = getattr(self, f.name)
@@ -129,7 +129,7 @@ class Result(dict):
         in a ``DictResult`` -- unknown keys are never dropped, and a
         key whose value is ``None`` stays in the payload.
         """
-        known = {f.name for f in fields(cls)}
+        known = {f.name for f in fields(cast(Any, cls))}
         if set(mapping) == known:
             return cls(**mapping)
         return DictResult(dict(mapping))
@@ -154,6 +154,13 @@ class PhiStarResult(Result):
     halfwidth: float
     exact: float | None = None
     error: float | None = None
+    #: the Gram-Schmidt ran out of usable directions (the law is
+    #: nearly atomic); the estimate then comes from the last partial
+    #: sum rather than from the E1 tail
+    degenerate: bool = False
+    #: the E1 tail convention was applied (False when the run was
+    #: truncated inside the burn-in window)
+    tail_convention_applied: bool = True
 
 
 #: 1.1.0 wrote no 'exact'/'error' key at all for a law without an
@@ -195,6 +202,8 @@ class GapRow(Result):
     floor: float
     bound_ok: bool
     w_delta: float
+    #: the Gram-Schmidt degenerated on this row
+    degenerate: bool = False
 
 
 @dataclass(eq=False, repr=False)
@@ -327,7 +336,9 @@ class DictResult(Result):
     value is ``None``, and attribute access falls back to the mapping.
     """
 
-    values: dict[str, Any] = field(default_factory=dict)
+    #: the payload itself.  The field is NOT called 'values': that name
+    #: would shadow ``dict.values``, the mapping method.
+    payload: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        dict.__init__(self, self.values)
+        dict.__init__(self, self.payload)

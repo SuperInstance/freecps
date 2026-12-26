@@ -25,6 +25,7 @@ L5  No fabricated references: citation keys must appear in the registry
 from __future__ import annotations
 
 import re
+from typing import Any
 
 from .research.claims import SETTLED, Claims
 
@@ -116,7 +117,7 @@ def lint_text(text: str, known_citations: set[str] | None = None,
     return findings
 
 
-def lint_claims(claims_registry: Claims) -> list[dict[str, str | int]]:
+def lint_claims(claims_registry: Claims) -> list[dict[str, Any]]:
     """Charter checks on the registry itself."""
     findings = []
     for c in claims_registry.claims:

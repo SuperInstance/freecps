@@ -89,7 +89,8 @@ def _phi_flow_two_point(a: float, w: float, D: int) -> float:
     hw = abs(m[2 * D]) ** (1.0 / (2 * D)) * (1.0 + 3.0 / (8 * D))
     ph = fp.chebyshev_phi_star(m, hw, D)
     partial = ph["partial"]
-    return float(partial[-8] if len(partial) > 8 else partial[-1])
+    value, _tail_applied = fp.phi_star_estimate(partial)
+    return float(value)
 
 
 def _corridor_row(v0: float, w: float, phi_flow: float) -> CorridorRow:

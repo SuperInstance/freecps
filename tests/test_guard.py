@@ -171,7 +171,7 @@ def test_aggregate_check_all_ok():
     assert len(agg["checks"]) == 8
     assert [c["name"] for c in agg["checks"]] == [
         "imports", "anchor_phi", "anchor_cascade", "anchor_gap",
-        "bibliography", "claims", "reports"]
+        "bibliography", "claims", "research_state", "reports"]
     assert all(c["ok"] for c in agg["checks"])
 
 

@@ -657,37 +657,67 @@ def test_small_noise_invariants_hold_at_w_1e_4():
         assert current <= previous + 1e-12
 
 
-def test_small_noise_phi_star_collapse_is_pinned():
-    """KNOWN ANOMALY (freecps 1.1.0): the Phi* estimate collapses.
+def test_small_noise_phi_star_tracks_one_over_two_w():
+    """The Phi* estimate at a small budget (FIXED in 1.2.0).
 
     The truncated Chebyshev Gram-Schmidt of E1 loses its basis
-    elements early at some small w (the law is nearly atomic there and
-    the Gram matrix becomes numerically singular): at
-    w = 8e-4, 9e-4, 1e-3 and 1.5e-3 the reported Phi* is exactly the
-    free Cramer-Rao floor 1/(1+w) -- the estimator freezes -- while at
-    the neighbouring w = 5e-4, 1.1e-3, 2e-3 it returns the expected
-    ~1/(2w) value.  The estimate is therefore NOT monotone in w.
+    elements early at a small budget (the law is nearly atomic there
+    and the Gram matrix becomes numerically singular).  The E1 tail
+    convention reads the 8th-from-last partial sum; on such a SHORT
+    partial-sum list that index can sit far below the plateau.  In
+    1.1.0 the reported Phi* was then exactly the free Cramer-Rao floor
+    1/(1+w): at w = 8e-4 the estimator reported 0.999 where the scale
+    is 1/(2w) = 625 -- wrong by a factor of 500, and not monotone in w.
 
-    This test pins the anomaly as it stands (it is a defect of the
-    1.1.0 numerics, reported in the upgrade notes); it is not a
-    verification and must not be read as one.  Tolerances: the
-    collapsed value is within 1e-9 of the floor (measured: exact to
-    1e-12), and the neighbouring values are within 1% of 1/(2w).
+    1.2.0 guards the convention (``freeprob.phi_star_estimate``): the
+    trimmed value is used only when it agrees with the final partial
+    sum to within 1e-2 relative -- the measured margin between the two
+    populations (the largest legitimate creep is 1.8e-3, the truncated
+    runs sit at about 1).  Otherwise the last partial sum, the
+    plateaued estimate, is used, and the result says which happened.
+
+    Tolerances: 1% on the ratio Phi* / (1/(2w)) (measured: at most
+    3.0e-3 across the budgets below), and independence of the series
+    order (measured: identical at D = 16, 24, 32, 48).
     """
-    collapsed = (8e-4, 9e-4, 1e-3, 1.5e-3)
-    for w in collapsed:
+    budgets = (5e-4, 8e-4, 9e-4, 1e-3, 1.1e-3, 1.5e-3, 2e-3, 3e-3)
+    values = []
+    for w in budgets:
         out = phi_star_of_law("two_point_soft", w, 32)
-        floor = 1.0 / (1.0 + w)
-        assert abs(out["phi_star"] - floor) <= 1e-9 * floor, (
-            f"w={w}: phi={out['phi_star']} floor={floor}")
-    for w in (5e-4, 1.1e-3, 2e-3):
-        out = phi_star_of_law("two_point_soft", w, 32)
-        assert abs(out["phi_star"] - 0.5 / w) <= 0.01 * (0.5 / w), (
-            f"w={w}: phi={out['phi_star']} expected ~{0.5 / w}")
-    # the anomaly breaks the monotonicity of Phi* in w
-    low = phi_star_of_law("two_point_soft", 5e-4, 32)["phi_star"]
-    high = phi_star_of_law("two_point_soft", 1e-3, 32)["phi_star"]
-    assert high < low, "the collapse at w=1e-3 is expected (see docstring)"
+        expected = 0.5 / w
+        assert abs(out["phi_star"] - expected) <= 0.01 * expected, (
+            f"w={w}: phi={out['phi_star']} expected ~{expected}")
+        values.append(out["phi_star"])
+    # Phi* is monotone in the budget (it was NOT in 1.1.0)
+    assert all(a > b for a, b in pairwise(values)), values
+    # the degeneracy is reported, never hidden
+    out = phi_star_of_law("two_point_soft", 1e-3, 32)
+    assert out["degenerate"] is True
+    assert out["tail_convention_applied"] is False
+    # the estimate does not depend on the series order
+    for D in (16, 48):
+        again = phi_star_of_law("two_point_soft", 1e-3, D)
+        assert abs(again["phi_star"] - values[3]) <= 1e-9 * values[3]
+
+
+def test_the_tail_guard_leaves_the_published_estimates_unchanged():
+    """The guard must not move any value the program has published.
+
+    The E1 tail convention is applied unchanged whenever the trimmed
+    value and the final partial sum agree to within 1e-2 relative,
+    which is the case for every law and budget the program quotes.
+    The numbers below are the published ones; the tolerance is the
+    1e-12 the arithmetic delivers.
+    """
+    out = phi_star_of_law("semicircle", 0.5, 24)
+    assert abs(out["phi_star"] - 2.0) <= 1e-12
+    assert out["tail_convention_applied"] is True
+    out = phi_star_of_law("two_point_soft", 0.2, 24)
+    assert abs(out["phi_star"] - 2.5639864868560576) <= 1e-9
+    assert out["tail_convention_applied"] is True
+    out = phi_star_of_law("arcsine_soft", 0.2, 24)
+    assert abs(out["phi_star"] - 3.097035938) <= 1e-9
+    assert out["tail_convention_applied"] is True
 
 
 # ======================================================================

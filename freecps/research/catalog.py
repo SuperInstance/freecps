@@ -101,6 +101,10 @@ class Catalog:
     # -- persistence --------------------------------------------------
     def save(self, path: str | None = None):
         path = path or self.path
+        if path is None:
+            raise ValueError(
+                "no path to save the catalog to: pass a path or "
+                "construct the catalog with one")
         with open(path, "w") as f:
             json.dump({"version": self.version,
                        "changelog": self.changelog,

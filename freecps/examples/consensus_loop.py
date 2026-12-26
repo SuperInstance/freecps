@@ -212,7 +212,7 @@ def _fused_law_stats(k: int, w: float, v0: float, D: int) -> dict:
     hw = (abs(m_fused[2 * D]) ** (1.0 / (2 * D))) * (1.0 + 3.0 / (8 * D))
     ph = fp.chebyshev_phi_star(m_fused, hw, D)
     partial = ph["partial"]
-    phi = float(partial[-8] if len(partial) > 8 else partial[-1])
+    phi, _tail_applied = fp.phi_star_estimate(partial)
     floor = 1.0 / (v0 + k * w)
     ceiling = 1.0 / (k * w)
     return {

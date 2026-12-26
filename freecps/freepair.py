@@ -66,7 +66,7 @@ def tau_word(word: Sequence[str],
     arr = _dict_to_arr(rX, D1)
     mx = moments_from_cumulants(arr, D1)
     ms = _semicircle_moments(D1)
-    memo = {}
+    memo: dict[tuple[int, int], float] = {}
 
     def tau_seg(i: int, j: int) -> float:
         if j < i:

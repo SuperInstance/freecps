@@ -17,8 +17,14 @@ Known anchors reproduced by the self-test:
     Phi*(semicircle(v)) = 1/v (exactly, at every order)
     arcsine-centered: A(p) = p(1/2)-p(-1/2)  -> unbounded -> no c.v.
     two-point(+-1): Gram degenerates (atomic) -> no c.v.
-    S(Bernoulli(p)) = 1/p ; Bern(p) (x) Bern(q) = Bern(pq)
     S(MP(lambda)) = 1/(1+lambda z)
+
+One identity of this header was wrong and is corrected in 1.2.0 (it
+used to sit in the anchor list above, and no self-test asserted it):
+    S(Bernoulli(p))(z) = (1+z)/(p+z) -- only its constant term is 1/p
+    The free multiplicative convolution of two Bernoulli laws is NOT a
+    Bernoulli law: Bern(p) (x) Bern(q) != Bern(pq).  The self-test
+    below prints the two moment vectors side by side.
 """
 
 from __future__ import annotations
@@ -212,6 +218,68 @@ def chebyshev_phi_star(m: Sequence[float] | NDArray[np.float64],
         partial[n] = (partial[n - 1] if n > 0 else 0.0) + aq * aq
     return dict(partial=partial, hcoef=hcoef, Q=Q, degenerate=degenerate,
                 D=D, n_ops=len(Q))
+
+
+def phi_star_estimate(partial, tail: int = 8, rel_tol: float = 1e-2):
+    """The E1 tail convention, guarded against a truncated run.
+
+    The convention of E1 reads the 8th-from-last partial sum: the last
+    few directions of the Gram-Schmidt are unreliable, so their
+    contribution is trimmed as burn-in.
+
+    The convention presupposes that the run reached its plateau.  When
+    the orthonormalisation degenerates early -- the law is nearly
+    atomic, so the Gram-Schmidt runs out of usable directions -- the
+    partial-sum list can be short, and the 8th-from-last entry may
+    then sit far BELOW the plateau: for the softened two-point law at
+    a budget of 1e-3 it sits on the free Cramer-Rao floor while the
+    plateau is two orders of magnitude higher.  Applying the
+    convention to such a list returns a number that is wrong by
+    orders of magnitude, and it is wrong *silently*.
+
+    This helper therefore checks that the trimmed value and the final
+    value agree to within ``rel_tol`` (relative).  When they do, the
+    convention is applied and the value is exactly the one the
+    unguarded convention would have given.  When they do not, the run
+    never reached its plateau inside the trimmed window, so the LAST
+    partial sum -- the plateaued estimate -- is returned instead, and
+    the second return value says the convention was not applied.
+
+    The threshold is measured, not guessed: over the laws and budgets
+    the program exercises, the largest legitimate creep between the
+    trimmed and the final partial sum is 1.8e-3 (the softened
+    two-point law at a budget of 0.5), while the truncated runs sit
+    at a relative distance of about 1.  ``rel_tol = 1e-2`` separates
+    the two populations with more than a factor of five on either
+    side.
+
+    Parameters
+    ----------
+    partial : sequence of float
+        The partial sums of Phi*, in order.
+    tail : int
+        The E1 burn-in width: the ``tail``-th partial sum from the
+        end is the estimate (8 in E1).
+    rel_tol : float
+        The relative agreement required between the trimmed value and
+        the final value for the convention to be applied.
+
+    Returns
+    -------
+    (value, tail_convention_applied) : (float, bool)
+    """
+    partial = np.asarray(partial, dtype=float)
+    if partial.size == 0:
+        return float("nan"), False
+    last = float(partial[-1])
+    if partial.size <= tail:
+        return last, False
+    trimmed = float(partial[-tail])
+    if last == 0.0:
+        return trimmed, True
+    if abs(trimmed - last) / abs(last) > rel_tol:
+        return last, False
+    return trimmed, True
 
 
 def h_curve_from_phi(phi: dict[str, Any],
@@ -512,6 +580,22 @@ if __name__ == "__main__":
     got = np.array([sum(S_b[k] * zc[i] ** k for k in range(10)) for i in range(4)])
     print("[C] S(Bern 0.5) = (1+z)/(0.5+z):",
           "OK" if np.allclose(got, pred, atol=1e-8) else "FAIL")
+    #    (c2) the free multiplicative convolution of two Bernoulli laws
+    #         is NOT a Bernoulli law (the corrected 1.2.0 identity):
+    #         Bern(p) (x) Bern(q) != Bern(pq).  The moments agree only
+    #         in their first order.
+    m_p = np.ones(D + 2) * 0.3
+    m_p[0] = 1.0
+    m_q = np.ones(D + 2) * 0.7
+    m_q[0] = 1.0
+    m_pq = np.ones(D + 2) * 0.21
+    m_pq[0] = 1.0
+    m_prod = moments_from_S(
+        boxtimes_S(S_from_moments(m_p, D), S_from_moments(m_q, D), D), D)
+    print("[C] Bern(0.3) (x) Bern(0.7) is not Bern(0.21):",
+          "OK" if not np.allclose(m_prod[1:6], m_pq[1:6], atol=1e-8)
+          else "FAIL",
+          np.round(m_prod[1:5], 6), "vs", np.round(m_pq[1:5], 6))
 
     # 8. Biane density: two-point(+-1) boxplus S(0.5): mass + moment check
     #    against cumulant route (low orders, tight analytic window)

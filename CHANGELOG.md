@@ -78,6 +78,40 @@ averaged.
   the stubs' install message is truthful; the core dependencies are
   still only `numpy` and `matplotlib`.
 
+### Fixed — the Phi* estimator at a small budget
+- The E1 tail convention (the 8th-from-last partial sum) was applied
+  to a partial-sum list that the Gram-Schmidt had already truncated.
+  At the budgets w = 8e-4, 9e-4, 1e-3 and 1.5e-3 the softened
+  two-point law is nearly atomic, the orthonormalisation degenerates
+  after about ten directions, and the 8th-from-last entry sat on the
+  free Cramer-Rao floor. The reported `Phi*` was therefore 0.999
+  where the scale is 1/(2w) = 625 — **wrong by a factor of 500**, and
+  not monotone in the budget.
+- `freeprob.phi_star_estimate` now guards the convention: the trimmed
+  value is used only when it agrees with the final partial sum to
+  within 1e-2 relative. That threshold is measured, not guessed —
+  the largest legitimate creep between the trimmed and the final
+  partial sum is 1.8e-3 over the laws and budgets the program
+  exercises, while the truncated runs sit at a relative distance of
+  about 1. Otherwise the last partial sum — the plateaued estimate —
+  is used.
+- **Every published value is unchanged.** The guard fires only where
+  the trimmed value and the plateau disagree by orders of magnitude.
+  The estimate is now also independent of the series order D (it was
+  not before, at those budgets).
+- `phi_star_of_law` reports `degenerate` and `tail_convention_applied`,
+  so a truncated run is visible instead of silent.
+
+### Fixed — a false identity in the module header
+- `freeprob`'s header listed `S(Bernoulli(p)) = 1/p` and
+  `Bern(p) (x) Bern(q) = Bern(pq)` under "known anchors reproduced by
+  the self-test". Neither is true, and no self-test asserted either:
+  the S-transform of a Bernoulli law is `(1+z)/(p+z)` (only its
+  constant term is 1/p), and the free multiplicative convolution of
+  two Bernoulli laws is **not** a Bernoulli law. The header now states
+  the corrected identities, and the module self-test prints the two
+  moment vectors side by side so the claim is pinned.
+
 ### Honest boundaries — the anomalies this release found
 - **The BLAS thread count moves the last digit.** The same seed with a
   different `OPENBLAS_NUM_THREADS` gives Monte-Carlo moments that
@@ -94,7 +128,25 @@ averaged.
   not zero.
 - **The `N^(-1/2)` rate is a heuristic, not a result.** The sweep's
   fit is clean only at a substantial trial count, and it steepens past
-  `-1/2` as the noise is averaged out. The sweep reports its own
+  `-1/2` as the noise is averaged out.
+- **The finite-N matrix product is NOT a second route for the
+  multiplicative cascade.** The E8 prediction is confirmed exactly by
+  an independent non-crossing free-moment route (m1 = 2.45,
+  m2 = 10.59625), but the product of three independently
+  Haar-conjugated free matrices overshoots it: m2 is +8.9% at N=128,
+  +9.3% at N=256, +8.8% at N=512 and +8.8% at N=1024 — i.e. the
+  excess does NOT shrink with N. Dropping the five largest
+  eigenvalues still leaves +3.3% at N=256, so it is not a pure
+  leading-outlier effect. The additive/boxplus cascade is fine (0.12%
+  agreement). The multiplicative cascade therefore still has only ONE
+  computational route; the matrix product is not a second one.
+- **The moments-to-S inversion is ill-conditioned at high order.** The
+  cascade S round trip degrades from 2.5e-13 at order 8 to 2.5e-2 at
+  order 24. Only the well-conditioned orders are asserted.
+- **The exit-code contract is two-valued.** `freecps check` and
+  `freecps lint` exit 1 on findings but 2 on malformed input (an
+  unreadable bibliography or claims registry, a missing file), with a
+  one-line `error: ...` on stderr and no traceback. The sweep reports its own
   slope and its own `R^2` so a flat fit is visible.
 
 ### Fixed — the README on PyPI

@@ -84,7 +84,7 @@ def phi_star_of_law(law: str = "semicircle", v: float = 0.5,
     m = fp.moments_from_cumulants(r, 2 * D + 2)
     hw = (abs(m[2 * D]) ** (1.0 / (2 * D))) * (1.0 + 3.0 / (8 * D))
     ph = fp.chebyshev_phi_star(m, hw, D)
-    val = ph["partial"][-8] if len(ph["partial"]) > 8 else ph["partial"][-1]
+    val, tail_applied = fp.phi_star_estimate(ph["partial"])
     error = abs(val - exact) if exact is not None else None
     return PhiStarResult(
         law=law,
@@ -94,6 +94,8 @@ def phi_star_of_law(law: str = "semicircle", v: float = 0.5,
         halfwidth=float(hw),
         exact=exact,
         error=error,
+        degenerate=bool(ph["degenerate"]),
+        tail_convention_applied=bool(tail_applied),
     )
 
 
@@ -121,7 +123,7 @@ def gap_table(w_grid: list[float] | None = None,
         m = fp.moments_from_cumulants(r, 2 * D + 2)
         hw = (abs(m[2 * D]) ** (1.0 / (2 * D))) * (1.0 + 3.0 / (8 * D))
         ph = fp.chebyshev_phi_star(m, hw, D)
-        val = ph["partial"][-8] if len(ph["partial"]) > 8 else ph["partial"][-1]
+        val, _tail_applied = fp.phi_star_estimate(ph["partial"])
         delta = 2.0 / w - val
         rows.append(GapRow(
             w=float(w),
@@ -130,6 +132,7 @@ def gap_table(w_grid: list[float] | None = None,
             floor=1.0 / w,
             bound_ok=bool(delta >= 1.0 / w - 1e-9),
             w_delta=float(delta * w),
+            degenerate=bool(ph["degenerate"]),
         ))
     return rows
 
