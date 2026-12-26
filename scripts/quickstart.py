@@ -1,9 +1,11 @@
-"""Quickstart demo: a ten-minute tour of the freecps 1.1.0 workbench.
+"""Quickstart demo: a ten-minute tour of the freecps workbench.
 
 Run:  python scripts/quickstart.py
 """
 
+import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -15,6 +17,7 @@ from freecps import __version__
 from freecps import freepair as fpp
 from freecps import freeprob as fp
 from freecps.control import consensus_margins, dissipation_corridor, k_sensor_budget
+from freecps.examples.consensus_loop import run_consensus_demo
 from freecps.linter import lint_text, report_findings
 from freecps.research import Catalog, Claims
 from freecps.research.experiments import cascade_moments, gap_table
@@ -101,8 +104,48 @@ def main():
                          known_citations={"Voi98"})
     print("    linter demo:", report_findings(findings).splitlines()[0])
 
-    print("\nAll checks consistent with the delivered iteration reports.")
-    print("Next: freecps check | freecps plot | freecps iterate")
+    # 8) typed results: a dataclass that IS a dict
+    banner("[8] typed results (a dataclass that is also a dict)")
+    out = cascade_moments(D=20)
+    print(f"    dict access   : {out['mean']:.6f}")
+    print(f"    attribute     : {out.mean:.6f}")
+    print(f"    json          : {json.dumps({'mean': out['mean']})}")
+    print(f"    still a dict  : {isinstance(out, dict)}")
+
+    # 9) machine-readable output
+    banner("[9] machine-readable output (--json)")
+    payload = json.loads(subprocess.run(
+        [sys.executable, "-m", "freecps", "selftest", "--json"],
+        capture_output=True, text=True, check=True).stdout)
+    print(f"    freecps selftest --json -> ok={payload['ok']}, "
+          f"{len(payload['anchors'])} anchors")
+
+    # 10) the worked example: the K-agent consensus loop
+    banner("[10] the K-agent consensus loop (freecps demo)")
+    demo = run_consensus_demo(K=2, w=0.5, N=256, trials=6)
+    print(f"    per-agent Theorem-B budget 2/w = "
+          f"{demo['agents']['per_agent_budget']:.4f}  "
+          f"[{demo['agents']['per_agent_budget_status']}]")
+    print(f"    Delta(w) = {demo['gap']['single_agent_delta']:.4f} >= 1/w = "
+          f"{demo['gap']['single_agent_delta_floor']:.4f}  "
+          f"[{demo['gap']['status']}]")
+    print(f"    pooling identity, cumulant route error = "
+          f"{demo['pooled']['cumulant_max_abs_error']:.1e}  "
+          f"[{demo['pooled']['status']}]")
+    print(f"    k-tuple budget = "
+          f"{demo['agents']['conjectured_tuple_budget']:.4f}  "
+          f"[{demo['agents']['conjectured_tuple_status']}]")
+    print(f"    exact identities agree: "
+          f"{demo['cross_validation']['exact_identities_agree']}")
+    print(f"    finite-N route within the E10 tolerance: "
+          f"{demo['cross_validation']['finite_n_routes_agree']} "
+          f"(max rel dev "
+          f"{demo['cross_validation']['max_relative_deviation']:.1e})")
+
+    print("\nThe machine-exact anchors agree with the delivered iteration "
+          "reports.")
+    print("Next: freecps check | freecps demo --example consensus | "
+          "freecps plot | freecps iterate")
 
 
 if __name__ == "__main__":

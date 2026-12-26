@@ -105,6 +105,11 @@ EXAMPLE_NAME = "consensus"
 #: conjugate variable -- claim A5)
 DEFAULT_SOFTENING = 0.2
 
+#: the tolerance the program itself sets for the finite-N Monte-Carlo
+#: route (the E10 target): the exact series and the Monte-Carlo
+#: estimate must agree to this relative deviation
+MC_TOLERANCE = 0.03
+
 #: the free Stam / Blachman ceiling is conditional on an external
 #: literature theorem the program carries as [UNVERIFIED]; the label is
 #: reproduced verbatim so the flag is never lost downstream
@@ -366,27 +371,39 @@ def run_consensus_demo(K: int = 3,
         }
 
     # -- 8. the cross-validation summary ------------------------------
-    # The moment route and the Monte-Carlo route predict the same
-    # quantity (the moments of the two-point law boxplus S(w)); the
-    # agreement is reported as the largest relative deviation.
-    route_disagreements = []
-    if mc is not None:
-        route_disagreements.append({
-            "quantity": "moments of two-point(1) boxplus S(w)",
-            "route_a": "moment (exact free series)",
-            "route_b": "Monte Carlo (finite N, seeded)",
-            "max_relative_deviation": float(mc["max_rel_err"]),
-        })
-    route_disagreements.append({
+    # Two kinds of comparison live here and they are NOT the same
+    # claim.  An exact identity must agree to machine precision; a
+    # finite-N estimate agrees only to the tolerance the program
+    # itself sets for that route (the E10 target).  Mixing the two
+    # into one "agreement" verdict would hide which is which.
+    exact_comparisons = [{
         "quantity": "pooling identity S(w)^K = S(K*w)",
         "route_a": "cumulant route",
         "route_b": "moment route (variance)",
         "max_relative_deviation": float(
             pooling["variance_abs_error"]
             / max(abs(pooling["variance_exact"]), 1e-300)),
-    })
-    max_deviation = max(d["max_relative_deviation"]
-                         for d in route_disagreements)
+        "tolerance": 0.0,
+        "kind": "exact identity (machine precision)",
+    }]
+    finite_n_comparisons = []
+    if mc is not None:
+        finite_n_comparisons.append({
+            "quantity": "moments of two-point(1) boxplus S(w)",
+            "route_a": "moment (exact free series)",
+            "route_b": "Monte Carlo (finite N, seeded)",
+            "max_relative_deviation": float(mc["max_rel_err"]),
+            "tolerance": MC_TOLERANCE,
+            "kind": "finite-N cross-validation (E10)",
+        })
+    max_deviation = max(
+        [c["max_relative_deviation"] for c in exact_comparisons]
+        + [c["max_relative_deviation"] for c in finite_n_comparisons],
+        default=0.0)
+    exact_ok = all(c["max_relative_deviation"] <= c["tolerance"]
+                   for c in exact_comparisons)
+    finite_n_ok = all(c["max_relative_deviation"] <= c["tolerance"]
+                      for c in finite_n_comparisons)
 
     return ConsensusDemoResult(
         example=EXAMPLE_NAME,
@@ -463,11 +480,18 @@ def run_consensus_demo(K: int = 3,
             "monte_carlo": mc_route,
         },
         cross_validation={
-            "comparisons": route_disagreements,
+            "exact_comparisons": exact_comparisons,
+            "finite_n_comparisons": finite_n_comparisons,
             "max_relative_deviation": max_deviation,
-            "routes_agree": bool(max_deviation < 1e-2),
+            "exact_identities_agree": bool(exact_ok),
+            "finite_n_routes_agree": bool(finite_n_ok),
+            "routes_agree": bool(exact_ok and finite_n_ok),
             "note": "the routes are reported side by side; they are "
-                    "never averaged into a single number",
+                    "never averaged into a single number. An exact "
+                    "identity must agree to machine precision; a "
+                    "finite-N estimate agrees only to the E10 "
+                    "tolerance, and its deviation shrinks as N and the "
+                    "trial count grow.",
         },
         statuses={
             "per_agent_budget": "proved (Theorem B)",
@@ -584,10 +608,17 @@ def format_report(result: dict) -> str:
     cv = result["cross_validation"]
     add("")
     add("-- cross-validation " + "-" * 54)
-    for c in cv["comparisons"]:
-        add(f"  {c['quantity']}: {c['route_a']} vs {c['route_b']} -> max "
-            f"relative deviation {c['max_relative_deviation']:.3e}")
-    add(f"  routes agree: {'yes' if cv['routes_agree'] else 'NO'}")
+    for c in cv["exact_comparisons"]:
+        add(f"  EXACT  {c['quantity']}: {c['route_a']} vs {c['route_b']} -> "
+            f"max relative deviation {c['max_relative_deviation']:.3e}")
+    for c in cv["finite_n_comparisons"]:
+        add(f"  E10    {c['quantity']}: {c['route_a']} vs {c['route_b']} -> "
+            f"max relative deviation {c['max_relative_deviation']:.3e} "
+            f"(tolerance {c['tolerance']:.3g})")
+    add(f"  exact identities agree: "
+        f"{'yes' if cv['exact_identities_agree'] else 'NO'}")
+    add(f"  finite-N routes agree: "
+        f"{'yes' if cv['finite_n_routes_agree'] else 'NO'}")
 
     add("")
     add("-- statuses " + "-" * 59)
