@@ -1,54 +1,38 @@
 # freecps
 
-*A research workbench for **free-probabilistic control**: the numerical
-theory of free Fisher information as a Lyapunov-type quantity for
-non-commutative (large-scale, decentralized) feedback loops.*
+A research workbench for **free-probabilistic control**: the numerical
+theory of *free Fisher information* as a Lyapunov-type quantity for
+non-commutative (large-scale, decentralized) feedback loops.
 
-![The decentralization gap: Delta(w) with its 1/w floor and the w*Delta -> 1 limit](figures/gap_curve.png)
-
-Current version: **v1.1.0** · Python 3.10+ · MIT
-
-## What this is
-
-freecps operationalizes the research program *Dynamical Algebra ×
-Free Fisher Information × Cyber-Physical Control Loops* as a usable
-application — the numerics, the experiments, the research state, and
-the honesty rules, in one workbench:
+It operationalizes the research program
+*Dynamical Algebra × Free Fisher Information × Cyber-Physical Control
+Loops* as a usable application:
 
 - **Numerics** — free cumulants, free additive/multiplicative
   convolution, Φ* (free Fisher information) and conjugate variables by
   Chebyshev–Gram–Schmidt, exact word-basis moments of free pairs.
 - **Control experiments** — the observation channel
   `Y = X + √w·S` (Theorem B: Φ\*(X,Y) = Φ\*(X) + 2/w), the
-  decentralization gap (Δ = 2/w − Φ\*(X ⊞ S_w) ≥ 1/w), the
-  dissipation corridor, cascade margins by S-transform products, and
-  the k-sensor coordination-budget explorer for open problem S1.
-- **Simulation** — finite-N Monte-Carlo cross-validation of every
-  boxplus prediction (independent Haar conjugation; measured agreement
-  ≈ 5·10⁻⁴ at N=512): a second computational route that shares no
-  code and no mathematics with the exact series machinery.
-- **Research-state engine** — a claims registry with guarded status
-  transitions, an open-problem catalog (the living matrix), and a
+  decentralization gap (Δ = 2/w − Φ\*(X ⊞ S_w) ≥ 1/w), cascade margin
+  prediction by S-transform products.
+- **Research-state engine** — a claims registry with verification
+  statuses (proved / verified / machine / conditional / conjectured /
+  open), an open-problem catalog (the living matrix), and a
   seven-segment iteration report generator.
-- **Guardrails** — a charter linter (placeholders, overclaiming,
-  citation/status checks), guardrails v2 (bibliography, L6/L7
-  number-source and unverified-citation rules), and an aggregate CI
-  gate, `freecps check`.
+- **Guardrails** — a charter linter for reports (placeholders,
+  overclaiming, unknown citations, unregistered "proved" claims).
 
-## Installation
+## Install
 
 ```bash
-pip install freecps        # from PyPI
-pip install .              # from a checkout: runtime (numpy + matplotlib)
+pip install .              # runtime: numpy + matplotlib
 pip install -e ".[dev]"    # editable install + test extras
 ```
 
-Runtime dependencies: `numpy`, `matplotlib` (the test suite also uses
-`pillow`, installed by the `dev` extra).
+Runtime dependencies: `numpy`, `matplotlib` (the test suite
+additionally uses `pillow`, installed by the `dev` extra).
 
-Source: <https://github.com/SuperInstance/freecps>
-
-## Quick start
+## Quickstart
 
 ```bash
 freecps selftest                        # machine-exact anchor checks
@@ -57,14 +41,14 @@ freecps phi --law semicircle --v 0.5    # Φ* of a law (exact anchor: 2)
 freecps phi --law two_point_soft --v 0.2
 freecps gap --w 0.5 1.0 2.0             # decentralization gap table
 freecps theoremb --w 0.6                # observation-theorem verifier
-freecps cascade                         # cascade moment prediction
+freecps cascade                         # 3-stage loop-gain prediction
 freecps simulate --N 512 --trials 10    # Monte-Carlo cross-validation
-freecps corridor --w 0.5 2.0 8.0        # dissipation corridor
-freecps consensus                       # loop-gain margins + Cantelli
-freecps ksensors --k 2                   # S1 CONJECTURE explorer
+freecps corridor --w 0.5 2.0 8.0       # dissipation corridor
+freecps consensus                      # loop-gain margins + Cantelli
+freecps ksensors --k 2                  # S1 CONJECTURE explorer
 freecps plot --figure all --out figures # render the flagship figures
 freecps iterate --number 3 --target S1  # run a research iteration
-freecps lint --file research/iterations/iteration_3.md  # charter guardrails
+freecps lint --file report.md           # charter guardrails
 ```
 
 Python API:
@@ -83,36 +67,14 @@ out = fpp.verify_observation_theorem({2: 0.5}, 2*0.5**0.5, w=0.6)
 assert abs(out["phi_pair_direct"] - out["phi_pair_formula"]) < 1e-12
 ```
 
-## Architecture
+## What is verified
 
-```
-freecps/
-  freeprob.py     one-variable free-probability numerics
-  freepair.py     free-pair word machinery (Theorem B)
-  simulate.py     finite-N Monte-Carlo cross-validation (E10)
-  control.py      control experiments: corridor, consensus, S1
-  plotting.py     flagship figures (matplotlib)
-  research/       claims, catalog, experiments, iteration engine
-  research/state/ shipped claims, catalog and bibliography (package data)
-  linter.py       charter guardrails (v1)
-  guard.py        guardrails v2: bibliography, L6/L7, CI gate
-  cli.py          command-line interface (15 commands)
-tests/            anchor + CLI tests
-docs/             user guide
-research/         charter and generated iteration reports
-scripts/          quickstart tour
-provenance/       research-iteration reports + experiment data
-figures/          flagship figures (generated by freecps plot)
-```
-
-## Status and honest boundaries
-
-The workbench is a research instrument, and it holds itself to its own
-charter (`research/charter.md`). What is machine-checked:
+Every anchor below is checked by `freecps selftest`, the test suite
+(60 tests) and the `freecps check` CI gate:
 
 | Anchor | Expected | Route |
 |---|---|---|
-| Φ\*(S(0.5)) | 2.000000000000 (exact, err 4.4e-16) | Chebyshev GS |
+| Φ\*(S(0.5)) | 2.000000000000 (exact, err 4e-16) | Chebyshev GS |
 | τ(xsxs) for free (X,S) | 0 (free Wick) | word recursion |
 | S-transform of mean-1 MP(0.5) | 1/(1+0.5z) exactly | series reversion |
 | Theorem B residuals (semicircle) | < 1e-12 | word identities |
@@ -120,40 +82,31 @@ charter (`research/charter.md`). What is machine-checked:
 | Gap bound Δ ≥ 1/w | holds on grid | Blachman ceiling |
 | Boxplus moments, N=512 MC | rel err ≤ 5e-4 (E10) | Haar freeness |
 
-Honest boundaries — known limits, stated rather than smoothed away:
+## Layout
 
-- The Blachman ceiling 1/w (the free Stam analog) is an **external
-  conditional dependency**: the program relies on it conditionally, and
-  the bibliography carries it as an explicit `[UNVERIFIED]` entry
-  (`FreeStam`, `freecps/research/state/bibliography.json`), matching
-  the conditional status of claims A6/B4.
-- The k-sensor tuple formula in `freecps ksensors` is a **conjecture**
-  (open problem S1). The explorer computes budgets under the conjecture
-  and labels every output accordingly; it is verified machinery for an
-  unproven formula, not a proof.
-- `verified` in the claims registry means *two independent
-  computational routes agree* (e.g. exact series + Monte Carlo) — it is
-  not a formal proof. Machine-exact anchors are 1e-16-class; anything
-  beyond 1e-9 is treated as a broken invariant, not noise.
-- Numerical anomalies are recorded as open problems (charter S4),
-  never smoothed away.
+```
+freecps/
+  freeprob.py     validated one-variable numerics
+  freepair.py     free-pair word machinery (Theorem B)
+  simulate.py     finite-N Monte-Carlo cross-validation
+  control.py      control experiments: corridor, consensus, S1
+  plotting.py     flagship figures (matplotlib)
+  research/       claims, catalog, experiments, iteration engine
+  linter.py       charter guardrails (v1)
+  guard.py        guardrails v2: bibliography, L6/L7, CI gate
+  cli.py          command-line interface
+tests/            anchor + CLI tests (60)
+docs/             user guide
+research/         live state: claims, catalog, charter, bibliography
+scripts/          quickstart tour
+CHANGELOG.md      version history (R&D iterations)
+```
 
-All of the above is enforced mechanically where possible: the test suite
-plus the `freecps check` CI gate (anchors, imports, bibliography,
-claims registry, reports — exit 1 on any failure).
+## Provenance
 
-## Documentation
-
-- `docs/user-guide.md` — the full guide: all five layers, the CLI,
-  the research engine, extending the workbench
-- `research/charter.md` — the research charter (rigor + selection rules)
-- `CHANGELOG.md` — version history of the R&D iterations
-- `research/iterations/` — generated iteration reports (demo: target S1)
-- `provenance/` — the research-iteration reports (PDF) whose results
-  the workbench numerics reproduce, with the underlying experiment data
-- `CONTRIBUTING.md` — how to contribute, and the charter discipline
-  that changes to the research state must follow
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+The numerics reproduce, and are cross-checked against, the machine
+verification of the two delivered research-iteration reports (PDFs in
+`provenance/reports/` of the release archive): Theorem B residuals
+≤ 8.9e-16 on 114 words, finite-N confirmation at N ≤ 1024, cascade
+moments to N = 1024. See `docs/user-guide.md` for the mapping between workbench
+functions and the E1–E10 experiment series.

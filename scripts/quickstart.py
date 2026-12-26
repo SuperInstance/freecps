@@ -1,4 +1,4 @@
-"""Quickstart demo: a ten-minute tour of the freecps 1.1.0 workbench.
+"""Quickstart demo: a ten-minute tour of the freecps 1.0.0 workbench.
 
 Run:  python scripts/quickstart.py
 """

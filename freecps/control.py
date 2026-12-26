@@ -32,8 +32,6 @@ Python (float / int / bool / str / list / dict).
 
 from __future__ import annotations
 
-import math
-
 from . import freeprob as fp
 from .research.experiments import cascade_moments, phi_star_of_law
 
@@ -46,19 +44,6 @@ _CORRIDOR_TOL = 1e-6
 # ----------------------------------------------------------------------
 # helpers
 # ----------------------------------------------------------------------
-def _integer_at_least(value, name, minimum=1):
-    """Return an exact integer at least ``minimum``, or raise ValueError."""
-    try:
-        result = int(value)
-        if result != value:
-            raise ValueError
-    except (TypeError, ValueError, OverflowError):
-        raise ValueError(f"{name} must be an integer >= {minimum}") from None
-    if result < minimum:
-        raise ValueError(f"{name} must be an integer >= {minimum}")
-    return result
-
-
 def _phi_flow_two_point(a, w, D):
     """Phi* of (two-point ±a) ⊞ S(w) via the E1 recipe.
 
@@ -114,17 +99,16 @@ def dissipation_corridor(v0=1.0, w_grid=None, D=32):
     path; any other v0 recomputes the moments from two_point_moments(
     sqrt(v0)) through the same recipe (the library call hardcodes ±1).
     """
-    D = _integer_at_least(D, "D")
     v0 = float(v0)
-    if not math.isfinite(v0) or v0 <= 0.0:
-        raise ValueError("v0 must be finite and positive")
+    if v0 <= 0.0:
+        raise ValueError("v0 must be positive")
     if w_grid is None:
         w_grid = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
     ws = [float(w) for w in w_grid]
     if not ws:
         raise ValueError("w_grid must be non-empty")
-    if any(not math.isfinite(w) or w <= 0.0 for w in ws):
-        raise ValueError("every w in w_grid must be finite and positive")
+    if any(w <= 0.0 for w in ws):
+        raise ValueError("every w in w_grid must be positive")
 
     rows = []
     if v0 == 1.0:
@@ -168,22 +152,17 @@ def consensus_margins(stages=None, threshold=3.0, D=24):
     """
     if stages is None:
         stages = [("wishart", 0.5), ("two_block", 2.5), ("two_block", 1.8)]
-    D = _integer_at_least(D, "D", 4)
+    if D < 4:
+        raise ValueError("D must be >= 4 (need moments m1..m4)")
     stages = [(str(kind), float(p)) for kind, p in stages]
-    if not stages:
-        raise ValueError("stages must be non-empty")
-    if any(not math.isfinite(p) for _, p in stages):
-        raise ValueError("every stage parameter must be finite")
     threshold = float(threshold)
-    if not math.isfinite(threshold):
-        raise ValueError("threshold must be finite")
 
     out = cascade_moments(stages, D)
     m = out["moments"]
     mean = float(m[1])
     var = m[2] - mean * mean
     cantelli = (var / (var + (threshold - mean) ** 2)
-               if threshold > mean else 1.0)
+                if threshold > mean else 1.0)
 
     return {
         "stages": [list(stage) for stage in stages],
@@ -216,18 +195,17 @@ def k_sensor_budget(k=2, w=None, w_grid=None, D=24):
     output is a verified prediction for k >= 2: the row-level 'status'
     strings and the top-level 'statuses' / 'note' say so explicitly.
     """
-    D = _integer_at_least(D, "D")
-    k = _integer_at_least(k, "k")
+    k = int(k)
+    if k < 1:
+        raise ValueError("k must be >= 1")
     if w is not None:
         grid = [float(w)]
     elif w_grid is not None:
         grid = [float(x) for x in w_grid]
     else:
         grid = [0.25, 0.5, 1.0, 2.0, 4.0]
-    if not grid:
-        raise ValueError("w_grid must be non-empty")
-    if any(not math.isfinite(x) or x <= 0.0 for x in grid):
-        raise ValueError("every w must be finite and positive")
+    if any(x <= 0.0 for x in grid):
+        raise ValueError("every w must be positive")
 
     phi_star_x = float(phi_star_of_law("two_point_soft", 0.2, D)["phi_star"])
     row_status = ("proved (Thm B) for k=1" if k == 1 else

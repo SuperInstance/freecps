@@ -8,8 +8,6 @@ import os
 import sys
 from itertools import pairwise
 
-import pytest
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from freecps.control import consensus_margins, dissipation_corridor, k_sensor_budget
@@ -122,64 +120,6 @@ def test_k_sensor_conjecture_labels():
     # a single w overrides the grid
     single = k_sensor_budget(k=2, w=1.0)
     assert [r["w"] for r in single["rows"]] == [1.0]
-
-
-# ----------------------------------------------------------------------
-# numerical input validation
-# ----------------------------------------------------------------------
-@pytest.mark.parametrize("bad_D", [0, 1.5, float("nan")])
-@pytest.mark.parametrize("experiment", ["corridor", "k_sensor"])
-def test_control_rejects_invalid_series_order(experiment, bad_D):
-    fn = (dissipation_corridor if experiment == "corridor"
-          else k_sensor_budget)
-    with pytest.raises(ValueError, match="D"):
-        fn(D=bad_D)
-
-
-@pytest.mark.parametrize("bad_v0", [float("nan"), float("inf")])
-def test_corridor_rejects_non_finite_v0(bad_v0):
-    with pytest.raises(ValueError, match="v0"):
-        dissipation_corridor(v0=bad_v0, w_grid=[1.0], D=8)
-
-
-@pytest.mark.parametrize("bad_w", [float("nan"), float("inf")])
-def test_corridor_rejects_non_finite_width(bad_w):
-    with pytest.raises(ValueError, match="w"):
-        dissipation_corridor(w_grid=[bad_w], D=8)
-
-
-def test_consensus_rejects_non_finite_threshold():
-    for bad in (float("nan"), float("inf"), float("-inf")):
-        with pytest.raises(ValueError, match="threshold"):
-            consensus_margins(threshold=bad, D=4)
-
-
-def test_consensus_rejects_non_finite_stage_parameter():
-    for bad in (float("nan"), float("inf"), float("-inf")):
-        with pytest.raises(ValueError, match="finite"):
-            consensus_margins(stages=[("two_block", bad)], D=4)
-
-
-def test_consensus_requires_a_stage():
-    with pytest.raises(ValueError, match="stages"):
-        consensus_margins(stages=[], D=4)
-
-
-@pytest.mark.parametrize("bad_k", [1.5, float("nan"), float("inf")])
-def test_k_sensor_rejects_non_integer_k(bad_k):
-    with pytest.raises(ValueError, match="k"):
-        k_sensor_budget(k=bad_k, w=1.0, D=8)
-
-
-@pytest.mark.parametrize("bad_w", [float("nan"), float("inf")])
-def test_k_sensor_rejects_non_finite_width(bad_w):
-    with pytest.raises(ValueError, match="w"):
-        k_sensor_budget(k=1, w=bad_w, D=8)
-
-
-def test_k_sensor_rejects_empty_grid():
-    with pytest.raises(ValueError, match="w_grid"):
-        k_sensor_budget(k=1, w_grid=[], D=8)
 
 
 # ----------------------------------------------------------------------

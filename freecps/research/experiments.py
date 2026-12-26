@@ -5,12 +5,10 @@ prints a short log.  They wrap the validated core numerics of
 ``freecps.freeprob`` / ``freecps.freepair``.  The finite-N Monte-Carlo
 route (E10) lives in ``freecps.simulate``; it and the control
 experiments are registered into the iteration engine's EXPERIMENTS
-registry lazily (see ``freecps/research/iterate.py::extend_registry``).
+registry lazily (see ``research/iterate.py::extend_registry``).
 """
 
 from __future__ import annotations
-
-import math
 
 import numpy as np
 
@@ -27,20 +25,6 @@ __all__ = [
 
 
 # ----------------------------------------------------------------------
-def _integer_at_least(value, name, minimum=1):
-    """Return an exact integer at least ``minimum``, or raise ValueError."""
-    try:
-        result = int(value)
-        if result != value:
-            raise ValueError
-    except (TypeError, ValueError, OverflowError):
-        raise ValueError(f"{name} must be an integer >= {minimum}") from None
-    if result < minimum:
-        raise ValueError(f"{name} must be an integer >= {minimum}")
-    return result
-
-
-# ----------------------------------------------------------------------
 def phi_star_of_law(law: str = "semicircle", v: float = 0.5,
                     D: int = 24) -> dict:
     """E1-style: Phi* of a named law via Chebyshev-Gram-Schmidt.
@@ -49,10 +33,8 @@ def phi_star_of_law(law: str = "semicircle", v: float = 0.5,
     variants add a semicircle of variance v (the softening budget) to
     the fixed base law (two-point +/-1 / centered arcsine).
     """
-    D = _integer_at_least(D, "D")
-    v = float(v)
-    if not math.isfinite(v) or v <= 0:
-        raise ValueError("v must be finite and positive")
+    if v <= 0:
+        raise ValueError("v must be positive")
     if law == "semicircle":
         r = fp.semicircle_cumulants(v, 2 * D + 2)
         exact = 1.0 / v
@@ -87,14 +69,10 @@ def gap_table(w_grid=None, D: int = 32) -> list[dict]:
     Returns a list of rows with the gap, the 1/w floor, and the
     bound check Delta >= 1/w.
     """
-    D = _integer_at_least(D, "D")
     if w_grid is None:
         w_grid = [0.2, 0.5, 1.0, 2.0, 4.0]
-    ws = [float(w) for w in w_grid]
-    if not ws:
-        raise ValueError("w_grid must be non-empty")
-    if any(not math.isfinite(w) or w <= 0 for w in ws):
-        raise ValueError("every w in w_grid must be finite and positive")
+    if any(w <= 0 for w in w_grid):
+        raise ValueError("every w in w_grid must be positive")
     r_base = fp.cumulants_from_moments(
         fp.two_point_moments(1.0, 2 * D + 2), 2 * D + 2)
     rows = []
@@ -121,12 +99,6 @@ def verify_observation_theorem(w: float = 0.6, max_deg: int = 4,
         eta_X = h(X) - (Y - X)/w,   eta_Y = (Y - X)/w
     on all words of degree <= max_deg.
     """
-    w = float(w)
-    if not math.isfinite(w) or w <= 0:
-        raise ValueError("w must be finite and positive")
-    max_deg = _integer_at_least(max_deg, "max_deg")
-    D = _integer_at_least(D, "D")
-    h_deg = _integer_at_least(h_deg, "h_deg")
     rX = fp.boxplus_cumulants(
         fp.cumulants_from_moments(fp.two_point_moments(1.0, 82), 80),
         fp.semicircle_cumulants(0.2, 80))
@@ -153,28 +125,20 @@ def cascade_moments(stages: list[tuple[str, float]] | None = None,
     two_block param = alpha (law {1, alpha} with equal weights).
     Returns the predicted moments of the product law S_{A1}...S_{Ak}.
     """
-    D = _integer_at_least(D, "D")
     if stages is None:
         stages = [("wishart", 0.5), ("two_block", 2.5), ("two_block", 1.8)]
-    stages = [(str(kind), float(p)) for kind, p in stages]
-    if not stages:
-        raise ValueError("stages must be non-empty")
-    if any(not math.isfinite(p) for _, p in stages):
-        raise ValueError("every stage parameter must be finite")
     S = None
     for kind, p in stages:
         if kind == "wishart":
-            # mean-1 MP (E3/E8 convention): r_n = lam^{n-1}.
-            # One order of headroom: S[k] needs the moments through
-            # m[k+1], so S up to D needs m through m[D+1].
-            r = np.zeros(D + 2)
-            for n in range(1, D + 2):
+            # mean-1 MP (E3/E8 convention): r_n = lam^{n-1}
+            r = np.zeros(D + 1)
+            for n in range(1, D + 1):
                 r[n] = p ** (n - 1)
-            m = fp.moments_from_cumulants(r, D + 1)
+            m = fp.moments_from_cumulants(r, D)
         elif kind == "two_block":
-            m = np.zeros(D + 2)
+            m = np.zeros(D + 1)
             m[0] = 1.0
-            for n in range(1, D + 2):
+            for n in range(1, D + 1):
                 m[n] = 0.5 * (1 + p ** n)
         else:
             raise ValueError(kind)

@@ -87,19 +87,6 @@ def _cplx_standard(shape, rng):
              + 1j * rng.standard_normal(shape)) * np.sqrt(0.5))
 
 
-def _integer_at_least(value, name, minimum=1):
-    """Return an exact integer at least ``minimum``, or raise ValueError."""
-    try:
-        result = int(value)
-        if result != value:
-            raise ValueError
-    except (TypeError, ValueError, OverflowError):
-        raise ValueError(f"{name} must be an integer >= {minimum}") from None
-    if result < minimum:
-        raise ValueError(f"{name} must be an integer >= {minimum}")
-    return result
-
-
 # ======================================================================
 # ensemble primitives
 # ======================================================================
@@ -112,7 +99,6 @@ def haar_unitary(N, rng):
     does not normalize the phases of R's diagonal, and without the fix
     the columns of Q have non-uniform phases.
     """
-    N = _integer_at_least(N, "N")
     Z = (rng.standard_normal((N, N))
          + 1j * rng.standard_normal((N, N)))
     Q, R = np.linalg.qr(Z)
@@ -128,13 +114,9 @@ def gue(N, rng, variance=1.0):
     (E|A_ij|^2 = 1); H = (A + A^H)/2; the Wigner scale sqrt(2 v / N)
     makes E[m_2] = v exactly in expectation (unscaled H has E[m_2]=N/2).
     """
-    N = _integer_at_least(N, "N")
-    variance = float(variance)
-    if not np.isfinite(variance) or variance < 0.0:
-        raise ValueError("variance must be finite and nonnegative")
     A = _cplx_standard((N, N), rng)
     H = (A + A.conj().T) / 2.0
-    return H * np.sqrt(2.0 * variance / float(N))
+    return H * np.sqrt(2.0 * float(variance) / float(N))
 
 
 def two_point_matrix(N, rng, a=1.0):
@@ -143,12 +125,8 @@ def two_point_matrix(N, rng, a=1.0):
     Empirical spectral law -> symmetric two-point law on {-a, +a}
     (for odd N the extra +a perturbs moments only by O(1/N)).
     """
-    N = _integer_at_least(N, "N")
-    a = float(a)
-    if not np.isfinite(a):
-        raise ValueError("a must be finite")
-    d = np.full(N, a)
-    d[1::2] = -a
+    d = np.full(N, float(a))
+    d[1::2] = -float(a)
     U = haar_unitary(N, rng)
     return U @ np.diag(d) @ U.conj().T
 
@@ -159,11 +137,7 @@ def spectral_moments(H, kmax):
     m_k = (1/N) sum_i lambda_i^k via numpy.linalg.eigvalsh.
     Returns a list of plain floats (length kmax).
     """
-    kmax = _integer_at_least(kmax, "kmax", 0)
-    H = np.asarray(H)
-    if H.ndim != 2 or H.shape[0] != H.shape[1] or H.shape[0] == 0:
-        raise ValueError("H must be a non-empty square matrix")
-    ev = np.linalg.eigvalsh(H)
+    ev = np.linalg.eigvalsh(np.asarray(H))
     return [float(np.mean(ev ** k)) for k in range(1, kmax + 1)]
 
 
@@ -195,27 +169,24 @@ def boxplus_moments_mc(a=1.0, w=0.2, N=512, trials=10, seed=0, kmax=6):
     """
     a = float(a)
     w = float(w)
-    N = _integer_at_least(N, "N")
-    trials = _integer_at_least(trials, "trials")
-    kmax = _integer_at_least(kmax, "kmax", 0)
-    if not np.isfinite(w) or w <= 0:
-        raise ValueError("w must be finite and positive")
-    if not np.isfinite(a) or a == 0:
-        raise ValueError("a must be finite and nonzero")
+    if w <= 0:
+        raise ValueError("w must be positive")
+    if a == 0:
+        raise ValueError("a must be nonzero")
     rng = np.random.default_rng(seed)
-    acc = np.zeros(kmax)
-    for _ in range(trials):
+    acc = np.zeros(int(kmax))
+    for _ in range(int(trials)):
         A = two_point_matrix(N, rng, a)          # Haar-conjugated by U
         V = haar_unitary(N, rng)                  # INDEPENDENT Haar
         B = V @ gue(N, rng, w) @ V.conj().T
-        acc += np.asarray(spectral_moments(A + B, kmax))
+        acc += np.asarray(spectral_moments(A + B, int(kmax)))
     mc = (acc / float(trials)).tolist()
 
-    D = 2 * kmax + 4
+    D = 2 * int(kmax) + 4
     r = fp.boxplus_cumulants(
         fp.cumulants_from_moments(fp.two_point_moments(a, D), D),
         fp.semicircle_cumulants(w, D))
-    theory = fp.moments_from_cumulants(r, kmax)[1:kmax + 1].tolist()
+    theory = fp.moments_from_cumulants(r, int(kmax))[1:int(kmax) + 1].tolist()
 
     rel = [_rel_err(t, x) for t, x in zip(theory, mc, strict=True)]
     return {"law": "two_point_boxplus",
@@ -242,28 +213,20 @@ def mp_moments_mc(lam=0.5, N=256, trials=8, seed=0, kmax=4):
     'marchenko_pastur' and parameter key 'lam'.
     """
     lam = float(lam)
-    N = _integer_at_least(N, "N")
-    trials = _integer_at_least(trials, "trials")
-    kmax = _integer_at_least(kmax, "kmax", 0)
-    if not np.isfinite(lam) or lam <= 0:
-        raise ValueError("lam must be finite and positive")
-    try:
-        M = round(float(N) / lam)
-    except (OverflowError, ValueError):
-        raise ValueError("N / lam must be finite") from None
-    if M < 1:
-        raise ValueError("M = round(N / lam) must be at least 1")
+    if lam <= 0:
+        raise ValueError("lam must be positive")
     rng = np.random.default_rng(seed)
-    acc = np.zeros(kmax)
-    for _ in range(trials):
-        X = _cplx_standard((N, M), rng)
+    M = round(float(N) / lam)
+    acc = np.zeros(int(kmax))
+    for _ in range(int(trials)):
+        X = _cplx_standard((int(N), M), rng)
         W = X.conj().T @ X / float(M)      # M x M companion Wishart
-        acc += np.asarray(spectral_moments(W, kmax))
+        acc += np.asarray(spectral_moments(W, int(kmax)))
     mc = (acc / float(trials)).tolist()
 
-    D = 2 * kmax + 4
+    D = 2 * int(kmax) + 4
     r = fp.mp_cumulants(lam, D)
-    theory = fp.moments_from_cumulants(r, kmax)[1:kmax + 1].tolist()
+    theory = fp.moments_from_cumulants(r, int(kmax))[1:int(kmax) + 1].tolist()
 
     rel = [_rel_err(t, x) for t, x in zip(theory, mc, strict=True)]
     return {"law": "marchenko_pastur",

@@ -47,8 +47,6 @@ def tau_word(word, rX, max_deg=24):
     moments (exponential subset enumeration only occurs on MIXED segments,
     whose length is bounded in all our uses).
     """
-    if any(c not in ('x', 's') for c in word):
-        raise ValueError("word letters must be 'x' or 's'")
     rX = _as_dict(rX)
     m = len(word)
     if m == 0:
@@ -120,11 +118,6 @@ def _as_dict(r):
 # ----------------------------------------------------------------------
 def expand_xy(word, w):
     """Yield (coeff, xs-word) over the 2^{#y} expansions of y-letters."""
-    if any(c not in ('x', 'y') for c in word):
-        raise ValueError("observation word letters must be 'x' or 'y'")
-    w = float(w)
-    if not np.isfinite(w) or w < 0.0:
-        raise ValueError("w must be finite and nonnegative")
     n_y = sum(1 for c in word if c == 'y')
     if n_y == 0:
         yield 1.0, tuple(word)
@@ -160,9 +153,6 @@ def h_monomial_coefficients(rX, halfwidth, D=24, DVAL=20, h_deg=None):
     m = moments_from_cumulants(np.array(_dict_to_arr(rX, 2 * D + 2)),
                                2 * D + 2)
     ph = chebyshev_phi_star(m, halfwidth, D)
-    if ph['degenerate']:
-        raise ValueError(
-            "atomic law has a degenerate Gram matrix and no conjugate variable")
     # Fisher-relative filter: drop basis elements whose squared contribution
     # to Phi* is < 1e-14 of the total (removes numerical noise that would
     # otherwise leave spurious high-degree terms in h and blow up the
@@ -184,9 +174,7 @@ def h_monomial_coefficients(rX, halfwidth, D=24, DVAL=20, h_deg=None):
             continue
         for j in range(len(q)):
             H[j] += aq * q[j]
-    scale = np.max(np.abs(H)) if len(H) else 0.0
-    if scale > 0.0:
-        H[np.abs(H) < 1e-12 * scale] = 0.0
+    H[np.abs(H) < 1e-12] = 0.0
     val = ph['partial'][DVAL] if len(ph['partial']) > DVAL else ph['partial'][-1]
     var = m[2] - m[1] ** 2
     return H, val, var, ph, dropped
@@ -219,8 +207,6 @@ def A_pair(word_xy, w, rX, letter):
     =>  value = sum_k tau(W[..k-1]) * tau(reversed(W[k+1..]))
     where the taus are (X,Y)-moments.
     """
-    if letter not in ('x', 'y'):
-        raise ValueError("letter must be 'x' or 'y'")
     m = len(word_xy)
     total = 0.0
     for k in range(m):
@@ -250,9 +236,6 @@ def verify_observation_theorem(rX, halfwidth, w, max_deg=6, D=24,
 
     Returns dict with max residuals and Phi* checks.
     """
-    w = float(w)
-    if not np.isfinite(w) or w <= 0.0:
-        raise ValueError("w must be finite and positive")
     H, phi_star_X, var, _ph, dropped = h_monomial_coefficients(
         rX, halfwidth, D=D, h_deg=h_deg)
     Hn = np.array(H)
@@ -300,6 +283,7 @@ def verify_observation_theorem(rX, halfwidth, w, max_deg=6, D=24,
 # self-test
 # ----------------------------------------------------------------------
 if __name__ == "__main__":
+
     print("=== freecps.freepair self-test ===")
     D = 24
 

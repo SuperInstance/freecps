@@ -1,4 +1,4 @@
-Provenance of the freecps workbench (v1.1.0).
+Provenance of the freecps 1.0.0 workbench.
 
 reports/  Iteration 1 and 2 research reports (PDF) whose results the
           workbench numerics reproduce (machine-verified anchors).

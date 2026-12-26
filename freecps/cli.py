@@ -25,8 +25,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
-import os
 import sys
 
 import numpy as np
@@ -38,50 +36,8 @@ from .linter import lint_claims, lint_text, report_findings
 from .research import Catalog, Claims, run_iteration
 
 
-def _require_finite(name, value):
-    try:
-        ok = math.isfinite(float(value))
-    except (TypeError, ValueError, OverflowError):
-        ok = False
-    if not ok:
-        raise ValueError(f"{name} must be finite, got {value!r}")
-
-
-def _require_positive(name, value):
-    try:
-        v = float(value)
-        ok = math.isfinite(v) and v > 0
-    except (TypeError, ValueError, OverflowError):
-        ok = False
-    if not ok:
-        raise ValueError(f"{name} must be finite and positive, "
-                         f"got {value!r}")
-
-
-def _parse_stages(specs):
-    stages = []
-    for spec in specs:
-        if ":" not in spec:
-            raise ValueError(f"stage {spec!r} must be of the form "
-                             f"'kind:param'")
-        kind, _, raw = spec.partition(":")
-        if kind not in ("wishart", "two_block"):
-            raise ValueError(f"unknown stage kind {kind!r}; expected "
-                             f"'wishart' or 'two_block'")
-        try:
-            p = float(raw)
-        except ValueError:
-            raise ValueError(f"stage parameter in {spec!r} must be a "
-                             f"number") from None
-        _require_positive("stage parameter", p)
-        stages.append((kind, p))
-    return stages
-
-
 def cmd_phi(args):
     from .research.experiments import phi_star_of_law
-    _require_positive("v", args.v)
-    _require_positive("D", args.D)
     out = phi_star_of_law(args.law, args.v, args.D)
     print(json.dumps(out, indent=2, default=str))
     if "exact" in out:
@@ -94,9 +50,6 @@ def cmd_phi(args):
 
 def cmd_gap(args):
     from .research.experiments import gap_table
-    _require_positive("D", args.D)
-    for w in args.w or []:
-        _require_positive("w", w)
     rows = gap_table([float(x) for x in (args.w or [])] or None, args.D)
     print(f"{'w':>6} {'Phi*(flow)':>12} {'Delta':>10} {'1/w':>8} "
           f"{'w*Delta':>8} bound")
@@ -111,10 +64,6 @@ def cmd_gap(args):
 
 def cmd_theoremb(args):
     from .research.experiments import verify_observation_theorem
-    _require_positive("w", args.w)
-    _require_positive("maxdeg", args.maxdeg)
-    _require_positive("D", args.D)
-    _require_positive("hdeg", args.hdeg)
     out = verify_observation_theorem(args.w, args.maxdeg, args.D,
                                      args.hdeg)
     for k, v in out.items():
@@ -128,8 +77,10 @@ def cmd_theoremb(args):
 
 def cmd_cascade(args):
     from .research.experiments import cascade_moments
-    _require_positive("D", args.D)
-    stages = _parse_stages(args.stages)
+    stages = []
+    for spec in args.stages:
+        kind, p = spec.split(":")
+        stages.append((kind, float(p)))
     out = cascade_moments(stages, args.D)
     print(f"stages: {out['stages']}")
     print(f"mean (m1) = {out['mean']:.4f}")
@@ -138,9 +89,6 @@ def cmd_cascade(args):
 
 
 def cmd_iterate(args):
-    _require_positive("number", args.number)
-    if not str(args.target).strip():
-        raise ValueError("target must be non-empty")
     run_iteration(args.number, args.target,
                   experiment_names=args.experiments or None,
                   outdir=args.outdir)
@@ -149,19 +97,11 @@ def cmd_iterate(args):
 
 def cmd_simulate(args):
     from .simulate import boxplus_moments_mc, mp_moments_mc
-    _require_positive("N", args.N)
-    _require_positive("trials", args.trials)
-    _require_positive("kmax", args.kmax)
     if args.law == "marchenko_pastur":
-        _require_positive("lam", args.lam)
         out = mp_moments_mc(args.lam, args.N, args.trials, args.seed,
                             args.kmax)
         name = f"MP(lam={args.lam})"
     else:
-        _require_positive("w", args.w)
-        _require_finite("a", args.a)
-        if args.a == 0:
-            raise ValueError("a must be nonzero")
         out = boxplus_moments_mc(args.a, args.w, args.N, args.trials,
                                  args.seed, args.kmax)
         name = f"two_point({args.a}) boxplus S({args.w})"
@@ -179,10 +119,6 @@ def cmd_simulate(args):
 
 def cmd_corridor(args):
     from .control import dissipation_corridor
-    _require_positive("v0", args.v0)
-    _require_positive("D", args.D)
-    for w in args.w or []:
-        _require_positive("w", w)
     out = dissipation_corridor(args.v0, args.w or None, args.D)
     print(f"base law: two-point +/-sqrt({out['v0']})   "
           f"[{out['statuses']['corridor']}]")
@@ -201,8 +137,10 @@ def cmd_corridor(args):
 
 def cmd_consensus(args):
     from .control import consensus_margins
-    _require_finite("threshold", args.threshold)
-    stages = _parse_stages(args.stages)
+    stages = []
+    for spec in args.stages:
+        kind, p = spec.split(":")
+        stages.append((kind, float(p)))
     out = consensus_margins(stages, args.threshold, args.D)
     print(f"stages: {out['stages']}")
     print(f"loop gain: mean = {out['mean']:.4f}, "
@@ -216,12 +154,6 @@ def cmd_consensus(args):
 
 def cmd_ksensors(args):
     from .control import k_sensor_budget
-    _require_positive("k", args.k)
-    _require_positive("D", args.D)
-    if args.w is not None:
-        _require_positive("w", args.w)
-    for w in args.wgrid or []:
-        _require_positive("w", w)
     out = k_sensor_budget(args.k, args.w, args.wgrid or None, args.D)
     print("=" * 64)
     print(f"CONJECTURE EXPLORER -- catalog problem {out['target']}")
@@ -239,16 +171,9 @@ def cmd_ksensors(args):
 
 
 def cmd_plot(args):
+    import os
+
     from . import plotting as pl
-    _require_positive("D", args.D)
-    _require_positive("v0", args.v0)
-    _require_positive("w", args.w)
-    _require_positive("N", args.N)
-    _require_positive("trials", args.trials)
-    _require_positive("kmax", args.kmax)
-    _require_finite("a", args.a)
-    if args.a == 0:
-        raise ValueError("a must be nonzero")
     outdir = args.out
     os.makedirs(outdir, exist_ok=True)
     todo = ([args.figure] if args.figure != "all"
@@ -286,11 +211,7 @@ def cmd_check(args):
         findings += check_bibliography(bib)
     if args.file:
         with open(args.file, encoding="utf-8") as f:
-            text = f.read()
-        reg_path = _default_registry("claims.json")
-        reg = Claims(path=reg_path) if os.path.exists(reg_path) else None
-        findings += lint_text_v2(text, bibliography=bib,
-                                 claims_registry=reg)
+            findings += lint_text_v2(f.read(), bibliography=bib)
     if findings or args.file or args.bib:
         print(report_findings(findings))
         if findings:
@@ -308,11 +229,7 @@ def cmd_lint(args):
     if not args.file and not args.claims:
         print("error: nothing to lint -- pass --file and/or --claims")
         return 2
-    reg = None
     if args.claims:
-        if not os.path.exists(args.claims):
-            raise FileNotFoundError(
-                f"claims registry not found: {args.claims}")
         reg = Claims(path=args.claims)
         findings += lint_claims(reg)
     if args.file:
@@ -320,9 +237,8 @@ def cmd_lint(args):
             text = f.read()
         known = None
         if args.citations:
-            known = {k.strip() for k in args.citations.split(",")
-                     if k.strip()}
-        findings += lint_text(text, known, claims_registry=reg)
+            known = set(args.citations.split(","))
+        findings += lint_text(text, known)
     print(report_findings(findings))
     return 1 if findings else 0
 
@@ -370,10 +286,7 @@ def _default_registry(*names):
 
 
 def cmd_claims(args):
-    path = args.registry or _default_registry("claims.json")
-    if args.registry and not args.add and not os.path.exists(path):
-        raise FileNotFoundError(f"claims registry not found: {path}")
-    reg = Claims(path=path)
+    reg = Claims(path=args.registry or _default_registry("claims.json"))
     if args.add:
         cid, status, statement = args.add
         reg.add(cid, statement, status)
@@ -387,10 +300,8 @@ def cmd_claims(args):
 
 
 def cmd_catalog(args):
-    path = args.registry or _default_registry("catalog.json")
-    if args.registry and not args.add and not os.path.exists(path):
-        raise FileNotFoundError(f"catalog registry not found: {path}")
-    cat = Catalog(path=path)
+    cat = Catalog(path=args.registry
+                  or _default_registry("catalog.json"))
     if args.add:
         cid, concept, status = args.add
         cat.add(id=cid, concept=concept, algebraic_object="-",
@@ -526,7 +437,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         return args.fn(args)
-    except (ValueError, KeyError, OSError) as e:
+    except (ValueError, KeyError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 

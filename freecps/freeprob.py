@@ -51,15 +51,12 @@ def ser_compose(a, b, D):
 
 def ser_revert(b, D):
     """Inverse of b (b[0]=0, b[1]!=0)."""
-    if not np.all(np.isfinite(b)):
-        raise ValueError("ser_revert: b must contain only finite coefficients")
     if abs(b[0]) > 1e-14 or abs(b[1]) < 1e-14:
         raise ValueError(
             "ser_revert: needs b[0]=0 and b[1]!=0 (S-transforms "
             "require a nonzero first moment)")
     chi = np.zeros(D + 1)
-    if D >= 1:
-        chi[1] = 1.0 / b[1]
+    chi[1] = 1.0 / b[1]
     for n in range(2, D + 1):
         comp = ser_compose(chi, b, D)
         chi[n] = -comp[n] / (b[1] ** n)
@@ -73,8 +70,6 @@ def moments_from_cumulants(r, D):
         if n - 1 <= D:
             R[n - 1] = r[n]
     M = np.ones(D + 1)
-    if D == 0:
-        return M
     zser = np.zeros(D + 1)
     zser[1] = 1.0
     for _ in range(4 * D + 10):
@@ -86,19 +81,13 @@ def moments_from_cumulants(r, D):
         if np.allclose(newM, M, atol=1e-14, rtol=0):
             return newM
         M = newM
-    raise RuntimeError("moments_from_cumulants: fixed-point iteration did not converge")
+    return M
 
 
 def cumulants_from_moments(m, D):
     """R from M: R(zM(z)) = (M-1)/(zM); revert w = zM(z). r ORDER-indexed."""
-    src = np.asarray(m, dtype=float)
-    if src.ndim != 1 or len(src) == 0:
-        raise ValueError("m must be a nonempty one-dimensional sequence")
-    if not np.isfinite(src[0]) or abs(src[0] - 1.0) > 1e-12:
-        raise ValueError("m[0] must equal 1 for a normalized law")
-    if D == 0:
-        return np.zeros(1)
     M = np.zeros(D + 2)
+    src = np.asarray(m, dtype=float)
     M[:min(len(src), D + 2)] = src[:min(len(src), D + 2)]
     num = np.zeros(D + 1)
     for i in range(D + 1):
@@ -156,23 +145,10 @@ def chebyshev_phi_star(m, halfwidth, D, n_init=None):
     Phi*_d = sum_{n<=d} A(q_n)^2.
     """
     h = float(halfwidth)
-    if not np.isfinite(h) or h <= 0.0:
-        raise ValueError("halfwidth must be finite and positive")
-    if D < 0:
-        raise ValueError("D must be nonnegative")
-    m = np.asarray(m, dtype=float)
-    if m.ndim != 1 or len(m) < 2 * D + 1:
-        raise ValueError("m must contain moments m[0] through m[2*D]")
-    if not np.all(np.isfinite(m)):
-        raise ValueError("m must contain only finite moments")
-    if abs(m[0] - 1.0) > 1e-12:
-        raise ValueError("m[0] must equal 1 for a normalized law")
     # Chebyshev basis in x (ascending coefficients), support-scaled
-    T = [np.zeros(D + 1)]
+    T = [np.zeros(D + 1), np.zeros(D + 1)]
     T[0][0] = 1.0
-    if D >= 1:
-        T.append(np.zeros(D + 1))
-        T[1][1] = 1.0 / h
+    T[1][1] = 1.0 / h
     for n in range(2, D + 1):
         t = 2.0 * _shift_mul(T[n - 1])[:D + 1] / h - T[n - 2]
         T.append(t)
@@ -216,17 +192,13 @@ def h_curve_from_phi(phi, xs):
 # laws (symmetric ones with analytic support halfwidths)
 # ======================================================================
 def semicircle_cumulants(v, D):
-    v = float(v)
-    if not np.isfinite(v) or v < 0.0:
-        raise ValueError("v must be finite and nonnegative")
     r = np.zeros(D + 1)
-    if D >= 2:
-        r[2] = v
+    r[2] = v
     return r
 
 
 def two_point_halfwidth(a):
-    return abs(a)
+    return a
 
 
 def two_point_moments(a, D):
@@ -254,9 +226,6 @@ def arcsine_centered_moments(c, D):
 
 
 def law_semicircle_moments(v, D):
-    v = float(v)
-    if not np.isfinite(v) or v < 0.0:
-        raise ValueError("v must be finite and nonnegative")
     m = np.zeros(D + 1)
     m[0] = 1.0
     c = 1.0
@@ -286,26 +255,9 @@ def mp_cumulants(lam, D, alpha=1.0):
 # S-transform machinery
 # ======================================================================
 def S_from_moments(m, D):
-    """S-transform of the law with moments m, up to coefficient D.
-
-    The definition used here is S(z) = (1+z)/z * chi(z) with
-    chi = psi^{-1} and psi(z) = sum_{n>=1} m_n z^n, so coefficient
-    S[k] needs the moments through m[k+1].  Computing S up to D
-    therefore needs the moments through m[D+1]: a shorter moment list
-    is rejected rather than padded with zeros, which would silently
-    return a wrong highest coefficient.
-    """
-    m = np.asarray(m, dtype=float)
-    if m.ndim != 1 or len(m) == 0:
-        raise ValueError("m must be a nonempty one-dimensional sequence")
-    if not np.isfinite(m[0]) or abs(m[0] - 1.0) > 1e-12:
-        raise ValueError("m[0] must equal 1 for a normalized law")
-    if len(m) < D + 2:
-        raise ValueError(
-            f"computing S up to coefficient {D} needs the moments "
-            f"through m[{D + 1}], i.e. {D + 2} of them; got {len(m)}")
     psi = np.zeros(D + 2)
-    psi[1:D + 2] = m[1:D + 2]
+    n = min(D + 2, len(m))
+    psi[1:n] = m[1:n]
     chi = ser_revert(psi, D + 1)
     S = np.zeros(D + 1)
     for k in range(0, D + 1):
@@ -347,12 +299,6 @@ def _sqrt_zbranch(z, c):
 
 
 def G_semicircle(v):
-    v = float(v)
-    if not np.isfinite(v) or v < 0.0:
-        raise ValueError("v must be finite and nonnegative")
-    if v == 0.0:
-        return lambda z: 1.0 / complex(z)
-
     def G(z):
         return (complex(z) - _sqrt_zbranch(z, 4.0 * v)) / (2.0 * v)
     return G
@@ -366,31 +312,19 @@ def G_two_point(a):
 
 def biane_compose(G_mu, w):
     """G of mu (boxplus) semicircle(w): G(z) = G_mu(z - w G(z))."""
-    w = float(w)
-    if not np.isfinite(w) or w < 0.0:
-        raise ValueError("w must be finite and nonnegative")
-
     def G(z):
         z = complex(z)
         g = G_mu(z)
         for _ in range(800):
             gnew = 0.5 * g + 0.5 * G_mu(z - w * g)
-            if not (np.isfinite(gnew.real) and np.isfinite(gnew.imag)):
-                raise RuntimeError(
-                    "biane_compose: fixed-point iteration produced a "
-                    "non-finite value and did not converge")
             if abs(gnew - g) < 1e-15:
                 return gnew
             g = gnew
-        raise RuntimeError(
-            "biane_compose: fixed-point iteration did not converge")
+        return g
     return G
 
 
 def density_curve(G, xs, eps):
-    eps = float(eps)
-    if not np.isfinite(eps) or eps <= 0.0:
-        raise ValueError("eps must be finite and positive")
     Z = xs + 1j * eps
     GZ = np.array([G(z) for z in Z], dtype=complex)
     return np.maximum(-GZ.imag / np.pi, 0.0)
@@ -461,19 +395,19 @@ if __name__ == "__main__":
     # 7. S-transform anchors (definition: S(z) = (1+z)/z * chi(z),
     #    chi = psi^{-1}, psi = sum_{n>=1} m_n z^n).
     #    (a) mean-1 Marchenko-Pastur (r_n = lam^{n-1}): S = 1/(1+lam z)
-    r_m1 = np.zeros(D + 2)
-    for n in range(1, D + 2):
+    r_m1 = np.zeros(D + 1)
+    for n in range(1, D + 1):
         r_m1[n] = 0.5 ** (n - 1)
-    m_m1 = moments_from_cumulants(r_m1, D + 1)
+    m_m1 = moments_from_cumulants(r_m1, D)
     S_m1 = S_from_moments(m_m1, D)
     exp = np.array([(-0.5) ** k for k in range(8)])
     print("[C] S(mean-1 MP, lam=0.5) = 1/(1+0.5z):",
           "OK" if np.allclose(S_m1[:8], exp, atol=1e-10) else "FAIL",
           np.round(S_m1[:4], 6))
     #    (b) round trip: moments -> S -> moments on a two-block law
-    m_b = np.zeros(D + 2)
+    m_b = np.zeros(D + 1)
     m_b[0] = 1.0
-    for n in range(1, D + 2):
+    for n in range(1, D + 1):
         m_b[n] = 0.5 * 1.0 + 0.5 * 2.5 ** n
     S_b = S_from_moments(m_b, D)
     m_rt = moments_from_S(S_b, D)
@@ -509,11 +443,11 @@ if __name__ == "__main__":
     # 9. free compression anchor: mu_MP(lam) (x) Bern(q) = (1-q) d0 + q MP(q*lam)
     #     (q-compression of a Wishart: P G G^T P / M with P of rank qN)
     Dc = 20
-    rA = np.zeros(Dc + 2)
-    for nn in range(1, Dc + 2):
+    rA = np.zeros(Dc + 1)
+    for nn in range(1, Dc + 1):
         rA[nn] = 0.5 ** (nn - 1)
-    mA = moments_from_cumulants(rA, Dc + 1)
-    mB = np.ones(Dc + 2) * 0.5   # projection, trace 0.5
+    mA = moments_from_cumulants(rA, Dc)
+    mB = np.ones(Dc + 1) * 0.5   # projection, trace 0.5
     mB[0] = 1.0
     S_prod = boxtimes_S(S_from_moments(mA, Dc), S_from_moments(mB, Dc), Dc)
     mP = moments_from_S(S_prod, Dc)

@@ -1,4 +1,4 @@
-"""plotting.py — visualization layer of the freecps workbench (v1.1.0).
+"""plotting.py — visualization layer of the freecps workbench (v0.3.0).
 
 Four flagship figures of the program, one function per figure:
 

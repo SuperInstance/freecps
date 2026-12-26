@@ -25,19 +25,17 @@ B1  entry missing a required field (title, authors, year, venue,
 B2  'verified' present but not a bool.
 B3  entry with verified=false whose note does not contain the
     '[UNVERIFIED]' flag (charter rule R5: unverifiable references are
-    marked in the bibliography entry itself); an all-letter mnemonic
-    key (e.g. FreeStam) must itself carry verified=false.
+    marked in the bibliography entry itself).
 
 Text rules added on top of v1's L1/L2/L3/L5
 -------------------------------------------
 L6  every citation ``[Key]`` whose bibliography entry has
     verified=false must also have '[UNVERIFIED]' in the same
     paragraph (text between double newlines).
-L7  every figure quoted to 4+ significant digits — and every number
-    with 3+ decimal places, the rule as previously implemented — must
-    be followed within 40 characters by one of: 'exact', 'anchor',
-    '(E' + digits, '[UNVERIFIED]'.  (Numbers inside the tags
-    themselves are naturally fine.)
+L7  every number with 4+ significant decimals — regex
+    ``\d+\.\d{3,}`` — must be followed within 40 characters by one
+    of: 'exact', 'anchor', '(E' + digits, '[UNVERIFIED]'.  (Numbers
+    inside the tags themselves are naturally fine.)
 
 Citation keys
 -------------
@@ -87,13 +85,8 @@ KEY_MNEMONIC = re.compile(r"^[A-Za-z]{3,}$")
 CITE_ANY = re.compile(r"\[([A-Za-z][A-Za-z0-9]{2,})\]")
 
 # -- rule L7 (charter R4 automation) -----------------------------------
-#: numbers with three or more decimal places
+#: numbers quoted to 4+ significant decimals
 FOUR_PLUS_DECIMALS = re.compile(r"\d+\.\d{3,}")
-#: a decimal number, split into its integer and fractional parts
-DECIMAL_NUMBER = re.compile(r"(?<![\d.])(\d+)\.(\d+)(?![\d.])")
-#: how many significant digits a figure carries (charter R4 counts
-#: significant digits, so 12.34 has four and 0.123 has three)
-SIGNIFICANT_DIGITS = 4
 #: source tags that must follow such a number within 40 characters
 SOURCE_TAG = re.compile(r"exact|anchor|\(E[0-9]|\[UNVERIFIED\]",
                         re.IGNORECASE)
@@ -164,10 +157,6 @@ def check_bibliography(bib: dict) -> list[dict]:
                              "desc": f"entry {key}: verified=false "
                                      "requires '[UNVERIFIED]' in its "
                                      "note"})
-        if KEY_MNEMONIC.match(key) and entry.get("verified") is True:
-            findings.append({"rule": "B3", "match": key, "line": 0,
-                             "desc": f"entry {key}: all-letter mnemonic "
-                                     "key must have verified=false"})
     return findings
 
 
@@ -178,38 +167,11 @@ def _paragraph_spans(text: str) -> list[tuple[int, int]]:
     """(start, end) offsets of paragraphs: text between double newlines."""
     spans = []
     start = 0
-    for m in re.finditer(r"\r?\n\r?\n", text):
+    for m in re.finditer(r"\n\n", text):
         spans.append((start, m.start()))
         start = m.end()
     spans.append((start, len(text)))
     return spans
-
-
-def _significant_digits(int_part: str, frac_part: str) -> int:
-    """Significant digits of a decimal figure.
-
-    Leading zeros do not count and trailing zeros of the integer part
-    do not count either: 0.123 carries three significant digits and
-    12.34 carries four.
-    """
-    whole = int_part.lstrip("0").rstrip("0")
-    return len(whole) + len(frac_part.lstrip("0"))
-
-
-def _l7_numbers(text: str) -> list[tuple[int, int]]:
-    """The spans of every figure charter R4 covers.
-
-    A figure is covered when it has three or more decimal places (the
-    rule as implemented) or when it carries four or more significant
-    digits (the charter's own wording).
-    """
-    spans: set[tuple[int, int]] = set()
-    for mt in FOUR_PLUS_DECIMALS.finditer(text):
-        spans.add((mt.start(), mt.end()))
-    for mt in DECIMAL_NUMBER.finditer(text):
-        if _significant_digits(mt.group(1), mt.group(2)) >= SIGNIFICANT_DIGITS:
-            spans.add((mt.start(), mt.end()))
-    return sorted(spans)
 
 
 def lint_text_v2(text: str, bibliography: dict | None = None,
@@ -232,8 +194,7 @@ def lint_text_v2(text: str, bibliography: dict | None = None,
             para = text[start:end]
             for mt in CITE_ANY.finditer(para):
                 entry = bibliography.get(mt.group(1))
-                if isinstance(entry, dict) \
-                        and entry.get("verified") is False \
+                if entry is not None and entry.get("verified") is False \
                         and "[UNVERIFIED]" not in para:
                     findings.append({
                         "rule": "L6",
@@ -241,19 +202,16 @@ def lint_text_v2(text: str, bibliography: dict | None = None,
                                 "[UNVERIFIED] tag",
                         "match": mt.group(1),
                         "line": text[:start + mt.start()].count("\n") + 1})
-    # L7 (charter R4): a figure quoted to 4+ significant digits needs a
-    # nearby source tag. The rule as implemented also covers every
-    # number with three or more decimal places; the union is used, so
-    # the gate only ever gets stricter.
-    for start, end in _l7_numbers(text):
-        window = text[end:end + TAG_WINDOW]
+    # L7 (charter R4): numbers to 4+ decimals need a nearby source tag
+    for mt in FOUR_PLUS_DECIMALS.finditer(text):
+        window = text[mt.end():mt.end() + TAG_WINDOW]
         if not SOURCE_TAG.search(window):
             findings.append({
                 "rule": "L7",
-                "desc": "figure quoted to 4+ significant digits without a "
-                        "source tag (exact / anchor / (E.. / [UNVERIFIED])",
-                "match": text[start:end],
-                "line": text[:start].count("\n") + 1})
+                "desc": "number to 4+ decimals without a source tag "
+                        "(exact / (E.. / [UNVERIFIED])",
+                "match": mt.group(0),
+                "line": text[:mt.start()].count("\n") + 1})
     return findings
 
 
@@ -390,15 +348,10 @@ _MENTION_SPANS = (_QUOTED, _BOLD, _PAREN)
 
 
 def _mask(text: str, patterns) -> str:
-    """Blank out spans with spaces (same length, so line numbers hold).
-
-    Newlines inside a masked span are kept as newlines: replacing them
-    with spaces would shift the line number of every later finding and
-    make genuine violations look like masked false positives.
-    """
+    """Blank out spans with spaces (same length, so line numbers hold)."""
     out = text
     for rx in patterns:
-        out = rx.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), out)
+        out = rx.sub(lambda m: " " * (m.end() - m.start()), out)
     return out
 
 

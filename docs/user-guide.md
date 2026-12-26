@@ -1,4 +1,4 @@
-# freecps User Guide (v1.1.0)
+# freecps User Guide (v1.0.0)
 
 ## 1. What this is
 
@@ -99,10 +99,9 @@ k_sensor_budget(k=2)        # S1 CONJECTURE explorer — the k-tuple
                             #   formula is UNPROVEN for k ≥ 2
 ```
 
-Every output carries explicit claim-status strings — for example
-`'verified (E1/E7)'`, `'conditional (Blachman ceiling, claim A6)'`,
-`'conjectured (catalog S1)'`, `'proved (classical)'` — nothing is
-silently promoted.
+Every output carries explicit claim-status strings ('verified',
+'conditional (Blachman)', 'conjectured (catalog S1)', 'proved
+(classical)') — nothing is silently promoted.
 
 ## 5. The research engine
 
@@ -110,10 +109,10 @@ silently promoted.
 
 ```python
 from freecps.research import Claims
-reg = Claims(path="freecps/research/state/claims.json")       # loads if exists
+reg = Claims(path="freecps/research/state/claims.json")   # loads if exists
 reg.add("E1x", "new claim statement", "conjectured")
 reg.settle("C2", "verified", evidence=["E10"])  # guarded promotion
-reg.save("claims_scratch.json")   # save to a copy, not the shipped registry
+reg.save()
 ```
 
 Status transitions are guarded: `proved` needs a proof reference,
@@ -151,8 +150,8 @@ a status.
 
 ```bash
 freecps check                           # CI gate: 7 checks
-freecps check --file CHANGELOG.md --bib freecps/research/state/bibliography.json
-freecps lint --file CHANGELOG.md --citations Voi98,Bia97
+freecps check --file report.md --bib freecps/research/state/bibliography.json
+freecps lint --file report.md --citations Voi98,Bia97
 freecps lint --claims freecps/research/state/claims.json
 ```
 
@@ -183,7 +182,7 @@ bars). PNG at 150 dpi.
 
 ## 8. Verification policy
 
-- Run `freecps check` and the test suite after any change; all the
+- Run `freecps check` and the test suite after any change; all 60
   tests must pass (`pytest tests/` or each file standalone).
 - The anchors are machine-exact (1e-16-class); regressions beyond
   1e-9 indicate a broken invariant, not numerical noise.
@@ -193,21 +192,14 @@ bars). PNG at 150 dpi.
 
 ## 9. Extending
 
-Add an experiment by defining it and registering it in the
-`EXPERIMENTS` registry (in `freecps/research/experiments.py`):
+Add an experiment by registering a function in
+`freecps/research/experiments.py`:
 
 ```python
-from freecps.research.experiments import EXPERIMENTS
-
-
-def my_function():
-    return {"ok": True}
-
-
 EXPERIMENTS["my_experiment"] = my_function   # returns a JSON dict
 ```
 
 It becomes available to `freecps iterate` and the iteration engine
-automatically. Modules that import `freecps.research.experiments` must
-instead register through `freecps/research/iterate.py::extend_registry`
-(see its docstring) to avoid a circular import.
+automatically. Modules that import `research.experiments` must instead
+register through `research/iterate.py::extend_registry` (see its
+docstring) to avoid a circular import.

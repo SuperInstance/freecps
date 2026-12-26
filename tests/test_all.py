@@ -89,8 +89,7 @@ def test_claims_roundtrip_and_guards():
     # cannot jump to proved without proof
     try:
         reg.settle("B1", "proved")
-        raise AssertionError("settle to proved without a proof reference "
-                             "must be rejected")
+        raise AssertionError("settling to proved without proof must raise")
     except ValueError:
         pass
     reg.settle("B1", "verified", evidence=["E6"])
